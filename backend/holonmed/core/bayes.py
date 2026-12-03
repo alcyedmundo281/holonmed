@@ -241,7 +241,18 @@ class AntigenPresentingCell:
             if infon is elegidos[clave] or clave not in mapa_signos:
                 continue
             nombre_signo = mapa_signos[clave].nombre
-            if infon.polaridad is not elegidos[clave].polaridad:
+            elegido = elegidos[clave]
+            if (
+                _es_medicion(infon)
+                and _es_medicion(elegido)
+                and infon.timestamp != elegido.timestamp
+            ):
+                traza.append(
+                    f"'{nombre_signo}': dos mediciones — manda la más reciente "
+                    f"({elegido.valor:g}) y se descarta la anterior "
+                    f"({infon.valor:g})"
+                )
+            elif infon.polaridad is not elegido.polaridad:
                 traza.append(
                     f"'{nombre_signo}': registro contradictorio — se descarta "
                     f"'{infon.termino}' ({infon.polaridad.value}) y manda la "
@@ -544,12 +555,27 @@ def elegir_por_signo(pares: Iterable[tuple[str, Infon]]) -> dict[str, Infon]:
     lipasa normal hoy no queda anulada por una alta de la semana pasada,
     aunque aquella se midiera con más confianza. Si concuerdan, manda el de
     mejor confianza.
+
+    Dos MEDICIONES del mismo signo —las dos con `valor`— son otra cosa: la
+    nueva sustituye a la vieja aunque no cambie la polaridad. Un potasio de
+    5.6 ayer y de 6.4 hoy están los dos presentes, pero caen en tramos
+    distintos, y elegir por confianza podía quedarse con el de ayer y aplicar
+    el cociente de un estado que el paciente ya no tiene. Lo mismo una TC con
+    Balthazar B seguida de otra con E. Con la misma marca de tiempo no hay
+    «más reciente» y se vuelve a la confianza.
     """
     elegidos: dict[str, Infon] = {}
     for clave, infon in pares:
         previo = elegidos.get(clave)
         if previo is None:
             elegidos[clave] = infon
+        elif (
+            _es_medicion(previo)
+            and _es_medicion(infon)
+            and infon.timestamp != previo.timestamp
+        ):
+            if infon.timestamp > previo.timestamp:
+                elegidos[clave] = infon
         elif previo.polaridad is not infon.polaridad:
             logger.info(
                 "Registro contradictorio sobre '%s': %s vs %s; manda el reciente",
@@ -562,6 +588,11 @@ def elegir_por_signo(pares: Iterable[tuple[str, Infon]]) -> dict[str, Infon]:
         elif infon.confianza > previo.confianza:
             elegidos[clave] = infon
     return elegidos
+
+
+def _es_medicion(infon: Infon) -> bool:
+    """¿Trae una magnitud medida? Es lo que hace que la nueva sustituya a la vieja."""
+    return infon.valor is not None
 
 
 def _a_float(valor: Any, defecto: float) -> float:
