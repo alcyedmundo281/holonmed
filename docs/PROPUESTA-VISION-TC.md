@@ -1,7 +1,7 @@
 # Propuesta: módulo de visión para TC en pancreatitis aguda
 
 **Estado**: propuesta. Define la interfaz; no hay código ni modelo de visión
-todavía. Quedan siete decisiones abiertas al final.
+todavía. Quedan ocho decisiones abiertas al final.
 
 ---
 
@@ -311,9 +311,11 @@ alta?, ¿macrolipasemia?, ¿otra causa de dolor?
 Tres reglas para que esto funcione:
 
 - **Un infón por dimensión.** Con TC seriadas, entra a la dimensión solo la
-  lectura evaluable más reciente (`elegir_por_signo`). Las anteriores quedan
-  en la línea de tiempo del holón, no en el producto. Es la condición 3 de
-  `acoplamiento.py`.
+  lectura evaluable más reciente, aunque no cambie la polaridad. Hoy
+  `elegir_por_signo` no lo garantiza: con la misma polaridad elige la de
+  mayor confianza, y un Balthazar B antiguo podría tapar un E reciente (ver
+  decisión 8). Las anteriores quedan en la línea de tiempo del holón, no en
+  el producto. Es la condición 3 de `acoplamiento.py`.
 - **La línea de tiempo, no solo el tic.** Φ ya recibe la historia del holón y
   Bayes el tic de hoy. Una TC de hace dos días pesa en Φ aunque no se repita
   hoy, que es lo que el clínico hace de cabeza.
@@ -408,7 +410,7 @@ contrato, el YAML con los LR citados y los tests.
 
 ## Decisiones abiertas
 
-Siete decisiones de arquitectura que esta especificación deja abiertas. Cada
+Ocho decisiones de arquitectura que esta especificación deja abiertas. Cada
 una trae una recomendación y la razón.
 
 | # | Decisión | Opciones | Recomendación |
@@ -420,7 +422,8 @@ una trae una recomendación y la razón.
 | 5 | ¿Quién rellena `poblacion` (estrato BISAP) en el infón del CTSI? | HolonMed al construir el infón · Nadie, y se usa el LR marginal | **HolonMed.** El motor ya selecciona tramos por `poblacion` y se detiene si falta, así que no hace falta cambiar el núcleo. El modelo de visión sigue ciego: el estrato solo elige qué LR aplicar |
 | 6 | ¿Dónde vive el módulo? | Dentro de `backend/` · Paquete o servicio aparte (`holonmed-vision`) que habla por el contrato | **Aparte**, como ethosemiotics. Arrastra PyTorch y nnU-Net, que no deben entrar en la CI del núcleo |
 | 7 | Panel del estándar de referencia | Composición y reglas de desempate | Por definir: al menos dos clínicos que no vean la TC, con desempate por un tercero |
+| 8 | TC seriadas con la misma polaridad: ¿qué lectura entra a la dimensión? | (a) Cambiar `elegir_por_signo` para que, en signos con `tramos`, mande siempre la lectura evaluable más reciente · (b) Preseleccionar en el servicio de imagen y enviar solo la última lectura por estudio | **(a).** El problema no es solo de la imagen: un potasio que pasa de 5.6 a 6.4 tampoco cambia de polaridad. Arreglarlo en el núcleo lo cubre para todo signo graduado, con su test |
 
-Con estas siete resueltas, el siguiente paso sería el parche: el modelo
+Con estas ocho resueltas, el siguiente paso sería el parche: el modelo
 `LecturaImagen`, el bloque `imagen:` en el lector de protocolos y los tests del
 contrato, sin modelo de visión todavía, alimentados con lecturas sintéticas.
