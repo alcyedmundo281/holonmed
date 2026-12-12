@@ -19,7 +19,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 |---|---|---|
 | Lista de problemas (Weed) | `Condition` | `clinicalStatus`, `verificationStatus`, `code`, `evidence` |
 | Hallazgo-problema | `Condition` | `code` = concepto SNOMED de hallazgo; se propone y la aprueba una persona antes de escribirse (sección 3) |
-| Hipótesis diagnóstica | `Condition` | `verificationStatus` ∈ {differential, provisional, confirmed, refuted}; `evidence.detail` → Observations |
+| Hipótesis diagnóstica | `Condition` | HolonMed la propone en su `RiskAssessment` y su `Provenance`; la escribe una persona con aprobación nombrada (sección 3). `evidence.detail` → Observations |
 | Signo / prueba (token) | `Observation` | `code`, `value[x]`, `effectiveDateTime`, `interpretation` |
 | Hallazgo de visión | `Observation` + `ImagingStudy` / `DiagnosticReport` | `derivedFrom` → estudio; `device` → modelo de visión y su versión |
 | Subjetivo SOAP | `Composition` (o `ClinicalImpression`) | Texto fuente del log del holón |
@@ -36,9 +36,9 @@ LR y umbrales viven en el **vocabulario** de ethosemiotics (conocimiento), no en
 Estas reglas codifican los principios clínicos ya fijados en HolonMed y respetan el contrato de [AGENTS.md](../AGENTS.md): HolonMed presenta información y procedencia, y la decisión clínica es humana.
 
 1. Un hallazgo que no cruza el umbral post-test **permanece como problema** (`Condition` de hallazgo) y no genera hipótesis diagnóstica.
-2. Una hipótesis nace por abducción desde Φ. HolonMed solo puede escribirla como `differential` (si compite con otras) o `provisional` (si es la única); nunca como `confirmed`.
-3. Cuando el posterior acumulado, con **evidencia independiente**, cruza el umbral, HolonMed registra la **propuesta** de pasar a `confirmed` (en el `RiskAssessment` y en el `Provenance`), pero no cambia el estado. El cambio a `confirmed` lo escribe un profesional con **aprobación humana nombrada** (regla 4 del contrato).
-4. Pasa a `refuted` por exclusión absoluta (nivel 1 del protocolo) o cuando el posterior cae bajo el umbral inferior; también se propone, y la escritura la aprueba una persona.
+2. Una hipótesis nace por abducción desde Φ. HolonMed no escribe ninguna `Condition` en el expediente: **propone** la hipótesis, como `differential` (si compite con otras) o `provisional` (si es la única), y registra la propuesta en su `RiskAssessment` y su `Provenance`. La `Condition` la escribe un profesional con **aprobación humana nombrada** (regla 4 del contrato).
+3. Cuando el posterior acumulado, con **evidencia independiente**, cruza el umbral, HolonMed registra en su `RiskAssessment` y su `Provenance` la **propuesta** de pasar a `confirmed`. El cambio lo escribe un profesional con aprobación humana nombrada.
+4. Por exclusión absoluta (nivel 1 del protocolo), o cuando el posterior cae bajo el umbral inferior, HolonMed registra de la misma forma la **propuesta** de pasar a `refuted`. El cambio lo escribe un profesional con aprobación humana nombrada.
 5. La evidencia no independiente no se suma. Una bandera roja débil no se admite: no entra como `Observation` de apoyo (parsimonia).
 6. **Fallo cerrado:** ante un dato ausente, un código que no resuelve o un perfil que no valida, el adaptador se detiene y explica por qué. No completa ni aproxima.
 
@@ -65,8 +65,8 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 
 ## 5. Ejemplo trabajado: Parkinson (MDS 2015)
 
-- **Núcleo previo (parkinsonismo):** Observations de bradicinesia y de temblor de reposo o rigidez. HolonMed propone una `Condition` "parkinsonismo" que, una vez aprobada por un profesional, habilita la evaluación posterior.
-- **Criterios de exclusión absolutos (nivel 1):** cada uno es una Observation. Si alguno está presente, HolonMed propone pasar la hipótesis Parkinson a `refuted`, con `Provenance` que cita el criterio.
+- **Núcleo previo (parkinsonismo):** Observations de bradicinesia y de temblor de reposo o rigidez. HolonMed propone la hipótesis "parkinsonismo" en su `RiskAssessment` y su `Provenance`; una vez que un profesional con aprobación nombrada escribe la `Condition`, se habilita la evaluación posterior.
+- **Criterios de exclusión absolutos (nivel 1):** cada uno es una Observation. Si alguno está presente, HolonMed propone pasar la hipótesis Parkinson a `refuted`, con `Provenance` que cita el criterio; el cambio lo escribe un profesional con aprobación nombrada.
 - **Banderas rojas (nivel 2):** Observations; las contrarrestables se registran junto con la Observation que las contrarresta (`hasMember`), de modo que el balance de enteros sea reconstruible.
 - **Criterios de apoyo (nivel 3):** Observations de apoyo (p. ej. respuesta a levodopa). Entran como `evidence.detail` de la hipótesis.
 - **Salidas:** `RiskAssessment` (posterior) y `Observation` de Φ para "enfermedad de Parkinson", ambos con `condition`/`focus` → la misma `Condition` hipótesis.
@@ -74,7 +74,7 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 ## 6. Decisiones de diseño
 
 - **D1. Φ como `Observation` propia**, no como extensión del `RiskAssessment`. Mantiene a Φ como eje independiente del posterior (sección 4).
-- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles (por ejemplo `https://powersemiotics.com/fhir/holonmed/CodeSystem/coupling-coefficient`). Sustituye al marcador `TBD`. Hay que publicar esas URL, o redirigirlas al repo, antes de que un consumidor externo necesite resolverlas.
+- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles (por ejemplo `https://powersemiotics.com/fhir/holonmed/CodeSystem/coupling-coefficient`). Hay que publicar esas URL, o redirigirlas al repo, antes de que un consumidor externo necesite resolverlas.
 - **D3. El tic de la fase 3 es por evento clínico nuevo.** dΦ/dt se calcula sobre el tiempo real transcurrido entre eventos, no sobre intervalos fijos.
 - **D4. El LR aplicado va como extensión en el `RiskAssessment`**, uno por elemento de `basis`. El `Provenance` conserva las versiones de HolonMed y del vocabulario.
 
