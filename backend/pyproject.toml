@@ -26,6 +26,8 @@ dependencies = [
     "reportlab>=4.2",
     "pypdf>=5.1",
     "pyyaml>=6.0",
+    # Validación estructural de los recursos FHIR del adaptador (holonmed/fhir).
+    "fhir.resources>=8.0,<9",
     # Fuente canónica de la aritmética de Φ. Se fija a una etiqueta: subir
     # de versión es una decisión explícita, con la suite como testigo.
     "ethosemiotics @ git+https://github.com/alcyedmundo281/ethosemiotics@v0.1.0",

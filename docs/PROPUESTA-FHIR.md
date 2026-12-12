@@ -1,6 +1,6 @@
 # Propuesta: mapeo de HolonMed a FHIR (fase 4a)
 
-**Estado**: propuesta. Define el mapeo; no hay código todavía. Las cuatro decisiones de diseño están resueltas en la sección 6. Caso de referencia: el propio HolonMed, con el protocolo de Parkinson (criterios MDS 2015) de la fase 2 como ejemplo trabajado.
+**Estado**: el adaptador de salida está implementado en `backend/holonmed/fhir/` (sección 9). Falta la lectura `Bundle → estado del holón` y publicar las URL de D2. Las cuatro decisiones de diseño están resueltas en la sección 6. Caso de referencia: el propio HolonMed, con el protocolo de Parkinson (criterios MDS 2015) de la fase 2 como ejemplo trabajado.
 
 ---
 
@@ -106,3 +106,19 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance + acciones propuestas en draft (ServiceRequest y Communication) + AuditEvent`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
 
 Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declara, queda para la 4d con SMART on FHIR (sección 3).
+
+## 9. Implementación (`backend/holonmed/fhir/`)
+
+- `modelos.py`: la `Propuesta` que acepta el adaptador, con la tabla regla → estado de la sección 3, y la `Aprobacion` nombrada. Ningún campo se completa por defecto.
+- `recursos.py`: `Propuesta → RiskAssessment + Observation de Φ + Provenance + acciones en borrador`. Es puro (sin red, sin disco, sin reloj), con id deterministas, y valida cada recurso con `fhir.resources`. La evidencia sacada de texto libre se guarda como `Observation` `preliminary` con la etiqueta `texto-libre-no-confiable`; el texto de una acción que suene a orden al sistema la detiene.
+- `almacen.py`: el almacén propio, un SQLite aparte (`HOLONMED_FHIR_ALMACEN_PATH`). Append-only por disparadores. Cada escritura y cada lectura, también las denegadas, deja un `AuditEvent`. Lo leen HolonMed y quien revisa la propuesta; la auditoría, sólo HolonMed.
+- `expediente.py`: la única ruta al expediente. Exige una `Aprobacion` de quien revisa, escribe en una transacción la `Condition` (nueva o, para las reglas 3 y 4, la existente con `ifMatch`), las acciones que la aprobación nombra una por una con `reasonReference` → esa `Condition`, y un `Provenance` con la persona como `agent` y la propuesta como `entity` (por identificador, porque el expediente no resuelve el almacén). Sin `HOLONMED_FHIR_EXPEDIENTE_URL` no escribe nada.
+- `desde_tic.py`: `ResultadoTic → Propuesta`. Traduce lo que el núcleo ya decidió (veto, promoción, competencia) y no calcula umbrales propios. Un tic con instrucciones detectadas no propone nada.
+
+**Notas de la implementación.**
+
+- `Communication` en R4 no tiene `status = draft` ni `intent`. Se usa `status = preparation`, su estado de borrador. Si hace falta `draft` literal, el recurso sería `CommunicationRequest`; queda como decisión abierta.
+- Las URL de `sistemas.py` son las de `fhir/` (D2), y el `RiskAssessment` y la `Observation` de Φ declaran sus perfiles en `meta.profile`. Las salidas del caso de prueba validan contra esos perfiles con el validador de HL7 para R4 (4.0.1).
+- `fhir.resources` 8 trae R4B, no R4 (4.0.1). En los recursos que se usan aquí la estructura coincide; los valores de los códigos no los comprueba esa librería, y por eso los estados se fijan en el código.
+- La regla 4 por posterior bajo el umbral inferior no se deriva de un tic: el núcleo no declara ese umbral. Se puede proponer construyendo la `Propuesta` a mano.
+- Quien aprueba debe ser quien revisa, y su nombre es declarado. La autenticación sigue pendiente para la 4d.

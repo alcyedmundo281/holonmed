@@ -99,8 +99,10 @@ que no se ha colado una credencial.
 
 Este apartado existe para que el contrato no mienta. Son requisitos vigentes, sin implementar:
 
-- **No hay tabla de auditoría append-only.** `tic` guarda el razonamiento entero y es trazable,
-  pero nadie registra las *lecturas*, y ninguna tabla está protegida contra reescritura.
+- **No hay tabla de auditoría append-only en la base de trabajo.** `tic` guarda el razonamiento
+  entero y es trazable, pero nadie registra las *lecturas*, y ninguna tabla está protegida contra
+  reescritura. El almacén FHIR (`backend/holonmed/fhir/almacen.py`) sí lo hace para lo suyo:
+  append-only por disparadores y `AuditEvent` en cada lectura y escritura.
 - **No hay tabla de política.** Las operaciones expuestas al modelo no se consultan contra una
   decisión declarada con su razón.
 - **La aprobación humana nombrada sólo cubre lo que se pide por chat.** `/api/chat` no escribe:
