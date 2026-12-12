@@ -141,15 +141,15 @@
         "short": "Fallo cerrado: sin valor no hay Φ"
       },
       {
-        "id": "Observation.derivedFrom",
-        "path": "Observation.derivedFrom",
-        "short": "El contexto usado para calcular Φ"
-      },
-      {
         "id": "Observation.device",
         "path": "Observation.device",
         "min": 1,
         "short": "HolonMed y la versión de ethosemiotics"
+      },
+      {
+        "id": "Observation.derivedFrom",
+        "path": "Observation.derivedFrom",
+        "short": "El contexto usado para calcular Φ"
       }
     ]
   }
