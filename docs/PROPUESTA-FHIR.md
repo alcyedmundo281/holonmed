@@ -8,6 +8,8 @@
 
 El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa intermedia (ni openEHR ni esquema propio): el estado del holón se construye leyendo recursos FHIR, y las salidas del sistema se escriben como recursos FHIR.
 
+**Almacén propio.** Las salidas de HolonMed (el `RiskAssessment`, la `Observation` de Φ y su `Provenance`) se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)).
+
 - Versión objetivo: **FHIR R4 (4.0.1)**, porque es la base de US Core y de la mayoría de los EHR en EE. UU. Migrar a R5 queda fuera de alcance.
 - Perfiles base: **US Core** (se restringe, no se reemplaza).
 - Terminologías: SNOMED CT (hallazgos, condiciones), LOINC (laboratorio, mediciones), ICD-10-CM solo como codificación secundaria de condiciones.
@@ -25,8 +27,8 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 | Subjetivo SOAP | `Composition` (o `ClinicalImpression`) | Texto fuente del log del holón |
 | Preconsulta del paciente | `Questionnaire` / `QuestionnaireResponse` | Respuestas mapeadas a Observations/Conditions |
 | Acción del holón | `ServiceRequest`, `MedicationRequest`, `Procedure`, `Communication` | `reasonReference` → `Condition` (regla de Weed) |
-| Posterior bayesiano | `RiskAssessment` | `condition`, `prediction.probabilityDecimal`, `basis`, `method` |
-| Φ | `Observation` (código propio) | `focus` → Condition, `derivedFrom` → evidencia, `valueQuantity` ∈ [−1, +1] |
+| Posterior bayesiano | `RiskAssessment` | `prediction.outcome` = código de la hipótesis propuesta (no referencia a una `Condition`), `prediction.probabilityDecimal`, `basis`, `method` |
+| Φ | `Observation` (código propio) | `focus` → `RiskAssessment` de la hipótesis, `derivedFrom` → evidencia, `valueQuantity` ∈ [−1, +1] |
 | Trazabilidad | `Provenance` | `target`, `agent` (dispositivo = HolonMed + versión), `entity` (snapshot), `activity` |
 
 LR y umbrales viven en el **vocabulario** de ethosemiotics (conocimiento), no en cada Observation (instancia). Para auditoría, el `RiskAssessment` lleva una extensión que lista el LR aplicado a cada elemento de `basis`.
@@ -42,7 +44,7 @@ Estas reglas codifican los principios clínicos ya fijados en HolonMed y respeta
 5. La evidencia no independiente no se suma. Una bandera roja débil no se admite: no entra como `Observation` de apoyo (parsimonia).
 6. **Fallo cerrado:** ante un dato ausente, un código que no resuelve o un perfil que no valida, el adaptador se detiene y explica por qué. No completa ni aproxima.
 
-Cada transición propuesta o aprobada escribe un `Provenance` con la regla aplicada y, si hubo aprobación, quién la dio.
+Hay dos `Provenance`. El de cada propuesta queda en el almacén de HolonMed, con la regla aplicada. Cuando una persona aprobada escribe la `Condition` en el expediente, se crea allí un `Provenance` nuevo con su nombre como `agent` y una referencia a la propuesta de HolonMed como `entity`.
 
 ## 4. Φ en FHIR
 
@@ -54,7 +56,7 @@ Observation
   category:          (CodeSystem HolonMed) "analytic-derived"
   code:              holonmed-cs#coupling-coefficient
   subject:           Patient
-  focus:             Condition (la hipótesis evaluada)
+  focus:             RiskAssessment (prediction.outcome = la hipótesis evaluada)
   effectiveDateTime: instante del tic
   valueQuantity:     valor ∈ [-1, +1], unidad UCUM "1"
   derivedFrom:       [Observation, QuestionnaireResponse, Composition...]  (el contexto usado)
@@ -69,7 +71,7 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 - **Criterios de exclusión absolutos (nivel 1):** cada uno es una Observation. Si alguno está presente, HolonMed propone pasar la hipótesis Parkinson a `refuted`, con `Provenance` que cita el criterio; el cambio lo escribe un profesional con aprobación nombrada.
 - **Banderas rojas (nivel 2):** Observations; las contrarrestables se registran junto con la Observation que las contrarresta (`hasMember`), de modo que el balance de enteros sea reconstruible.
 - **Criterios de apoyo (nivel 3):** Observations de apoyo (p. ej. respuesta a levodopa). Entran como `evidence.detail` de la hipótesis.
-- **Salidas:** `RiskAssessment` (posterior) y `Observation` de Φ para "enfermedad de Parkinson", ambos con `condition`/`focus` → la misma `Condition` hipótesis.
+- **Salidas:** `RiskAssessment` (posterior) y `Observation` de Φ para "enfermedad de Parkinson", en el almacén de HolonMed. El `RiskAssessment` lleva la hipótesis como código en `prediction.outcome`, y la `Observation` de Φ apunta a ese `RiskAssessment` con `focus`.
 
 ## 6. Decisiones de diseño
 
