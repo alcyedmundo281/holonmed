@@ -1,0 +1,152 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "holonmed-risk-assessment",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment",
+  "version": "0.1.0",
+  "name": "HolonMedRiskAssessment",
+  "title": "Propuesta de HolonMed (RiskAssessment)",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Posterior bayesiano de una hipótesis o de un hallazgo-problema que HolonMed propone. Vive en el almacén propio de HolonMed, nunca en el expediente. La hipótesis va como código en prediction.outcome, no como referencia a una Condition: la Condition la escribe una persona con aprobación nombrada. Declara el estado de verificación propuesto y la regla de la sección 3 que lo produjo.",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "RiskAssessment",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/RiskAssessment",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "RiskAssessment",
+        "path": "RiskAssessment",
+        "constraint": [
+          {
+            "key": "hmra-1",
+            "severity": "error",
+            "human": "Cada LR aplicado señala un elemento que está en basis.",
+            "expression": "extension.where(url = 'https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio').extension.where(url = 'basis').value.ofType(Reference).reference.subsetOf(basis.reference)",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment"
+          },
+          {
+            "key": "hmra-2",
+            "severity": "error",
+            "human": "Cada elemento de basis tiene a lo sumo un LR aplicado (D4). Un protocolo categórico no aplica LR y su basis va sin extensión.",
+            "expression": "extension.where(url = 'https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio').extension.where(url = 'basis').value.ofType(Reference).reference.isDistinct()",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment"
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.extension",
+        "path": "RiskAssessment.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "open"
+        }
+      },
+      {
+        "id": "RiskAssessment.extension:appliedLikelihoodRatio",
+        "path": "RiskAssessment.extension",
+        "sliceName": "appliedLikelihoodRatio",
+        "min": 0,
+        "max": "*",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.extension:proposedVerificationStatus",
+        "path": "RiskAssessment.extension",
+        "sliceName": "proposedVerificationStatus",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.extension:transitionRule",
+        "path": "RiskAssessment.extension",
+        "sliceName": "transitionRule",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.subject",
+        "path": "RiskAssessment.subject",
+        "type": [
+          {
+            "code": "Reference",
+            "targetProfile": [
+              "http://hl7.org/fhir/StructureDefinition/Patient"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.basis",
+        "path": "RiskAssessment.basis",
+        "min": 1,
+        "short": "Evidencia de la propuesta (pasa a Condition.evidence.detail solo cuando una persona escribe la Condition)"
+      },
+      {
+        "id": "RiskAssessment.prediction",
+        "path": "RiskAssessment.prediction",
+        "min": 1,
+        "max": "1",
+        "short": "Una hipótesis por RiskAssessment, para que Φ.focus no sea ambiguo"
+      },
+      {
+        "id": "RiskAssessment.prediction.outcome",
+        "path": "RiskAssessment.prediction.outcome",
+        "min": 1,
+        "short": "Código de la hipótesis o del hallazgo propuesto (vocabulario de HolonMed o SNOMED CT)"
+      },
+      {
+        "id": "RiskAssessment.prediction.probability[x]",
+        "path": "RiskAssessment.prediction.probability[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "decimal"
+          }
+        ],
+        "constraint": [
+          {
+            "key": "hmra-3",
+            "severity": "error",
+            "human": "La probabilidad posterior está entre 0 y 1.",
+            "expression": "$this >= 0 and $this <= 1",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment"
+          }
+        ]
+      }
+    ]
+  }
+}

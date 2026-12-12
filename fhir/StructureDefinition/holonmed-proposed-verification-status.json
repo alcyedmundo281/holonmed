@@ -1,0 +1,68 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "holonmed-proposed-verification-status",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status",
+  "version": "0.1.0",
+  "name": "HolonMedProposedVerificationStatus",
+  "title": "Estado de verificación propuesto (HolonMed)",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "El verificationStatus que HolonMed propone para la Condition (sección 3 de la propuesta). Es una propuesta: la Condition la escribe una persona con aprobación nombrada.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "RiskAssessment"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Estado de verificación propuesto (HolonMed)"
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "code"
+          }
+        ],
+        "binding": {
+          "strength": "required",
+          "valueSet": "http://hl7.org/fhir/ValueSet/condition-ver-status|4.0.1"
+        },
+        "constraint": [
+          {
+            "key": "hmvs-1",
+            "severity": "error",
+            "human": "HolonMed solo propone differential, provisional, confirmed o refuted.",
+            "expression": "$this in ('differential' | 'provisional' | 'confirmed' | 'refuted')",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status"
+          }
+        ]
+      }
+    ]
+  }
+}

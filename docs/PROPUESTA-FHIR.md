@@ -11,7 +11,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 **Almacén propio.** Las salidas de HolonMed se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico: el `RiskAssessment`, la `Observation` de Φ, el `Provenance` de la propuesta, las acciones propuestas (`ServiceRequest` y `Communication` en `draft`), los datos de la preconsulta (`QuestionnaireResponse` y Observations) y los `AuditEvent`. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)). El almacén solo lo leen HolonMed y el profesional que revisa la propuesta; mostrar su contenido a cualquier otra persona cuenta como publicar y requiere aprobación humana nombrada (regla 4). El almacén registra también las lecturas, con `AuditEvent`.
 
 - Versión objetivo: **FHIR R4 (4.0.1)**, porque es la base de US Core. Migrar a R5 queda fuera de alcance.
-- Perfiles base: **US Core** (se restringe, no se reemplaza).
+- Perfiles base: los recursos base de **R4**. Los perfiles de [`fhir/`](../fhir/) restringen R4 directamente; la compatibilidad con US Core (derivar de sus perfiles en lugar de los base) queda para más adelante.
 - Terminologías: SNOMED CT (hallazgos, condiciones), LOINC (laboratorio, mediciones), ICD-10-CM solo como codificación secundaria de condiciones.
 - Principio rector: **un recurso por tipo de cosa**. Hechos clínicos van en `Observation`/`Condition`; inferencias van en `RiskAssessment`; el acoplamiento Φ va en su propio `Observation`; la procedencia va en `Provenance`. Nada de lo inferido se mezcla con un hecho.
 
@@ -80,9 +80,21 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 ## 6. Decisiones de diseño
 
 - **D1. Φ como `Observation` propia**, no como extensión del `RiskAssessment`. Mantiene a Φ como eje independiente del posterior (sección 4).
-- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles (por ejemplo `https://powersemiotics.com/fhir/holonmed/CodeSystem/coupling-coefficient`). Hay que publicar esas URL, o redirigirlas al repo, antes de que un consumidor externo necesite resolverlas.
+- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para los CodeSystem, los perfiles y las extensiones. Los recursos están en [`fhir/`](../fhir/), y el adaptador (`backend/holonmed/fhir/sistemas.py`) usa exactamente estas URL:
+  - `https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed`: códigos propios (Φ y su categoría, el método `bayes-lr`, las reglas de la sección 3 y las etiquetas de `meta.tag`)
+  - `https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary`: el sistema de los códigos `HM:` del vocabulario (solo lo declara; los conceptos viven en el vocabulario versionado)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-coupling-coefficient` (Φ, D1)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment` (la propuesta)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio` (LR aplicado, D4)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status` (estado propuesto, sección 3)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule` (regla aplicada, sección 3)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-source-protocol` (protocolo de una acción propuesta)
+
+  `https://powersemiotics.com/fhir/holonmed/almacen` es solo el sistema de los identificadores con que el expediente cita una propuesta del almacén; no es un recurso y no necesita resolver.
+
+  El flujo `fhir-pages.yml` publica `fhir/` en GitHub Pages cuando se lanza a mano, y el sitio redirige cada URL canónica a su JSON. Hasta que ambas cosas estén hechas, las URL no resuelven y no deben usarse fuera.
 - **D3. El tic de la fase 3 es por evento clínico nuevo.** dΦ/dt se calcula sobre el tiempo real transcurrido entre eventos, no sobre intervalos fijos.
-- **D4. El LR aplicado va como extensión en el `RiskAssessment`**, uno por elemento de `basis`. El `Provenance` conserva las versiones de HolonMed y del vocabulario.
+- **D4. El LR aplicado va como extensión en el `RiskAssessment`**, uno por elemento de `basis` que tenga LR. Un protocolo categórico (MDS, Atlanta…) no aplica LR: sus elementos de `basis` van sin extensión. La polaridad no se repite en la extensión: está en la `Observation` de `basis`. El `Provenance` conserva las versiones de HolonMed y del vocabulario.
 
 ## 7. Restricciones del repositorio público
 

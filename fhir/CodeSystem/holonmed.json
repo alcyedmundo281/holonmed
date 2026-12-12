@@ -1,0 +1,74 @@
+{
+  "resourceType": "CodeSystem",
+  "id": "holonmed",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed",
+  "version": "0.1.0",
+  "name": "HolonMedCodes",
+  "title": "Códigos de HolonMed",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Códigos propios de HolonMed para las salidas que guarda en su almacén FHIR: la categoría y el código de Φ, el método del RiskAssessment, las reglas de transición de la sección 3 de la propuesta y las etiquetas de meta.tag. Solo contiene conceptos que no existen en SNOMED CT ni en LOINC.",
+  "caseSensitive": true,
+  "content": "complete",
+  "count": 11,
+  "concept": [
+    {
+      "code": "analytic-derived",
+      "display": "Derivado analítico",
+      "definition": "Observación que HolonMed calcula a partir de otros datos. No es una medición ni un hallazgo clínico, y no entra en el expediente."
+    },
+    {
+      "code": "coupling-coefficient",
+      "display": "Coeficiente de acoplamiento (Φ)",
+      "definition": "Acoplamiento Φ entre el contexto clínico usado y una hipótesis propuesta, en el intervalo [-1, +1]. Es un eje independiente: no modifica la probabilidad posterior de la hipótesis."
+    },
+    {
+      "code": "bayes-lr",
+      "display": "Bayes con razones de verosimilitud",
+      "definition": "Método del RiskAssessment: probabilidad posterior calculada desde la previa del protocolo y los LR aplicados a cada elemento de basis."
+    },
+    {
+      "code": "hallazgo-bajo-umbral",
+      "display": "Regla 1: hallazgo bajo el umbral",
+      "definition": "El hallazgo no cruza el umbral post-test: se propone como problema y no genera hipótesis."
+    },
+    {
+      "code": "abduccion",
+      "display": "Regla 2: abducción",
+      "definition": "Nace una hipótesis desde Φ y se propone como differential o provisional."
+    },
+    {
+      "code": "cruce-umbral",
+      "display": "Regla 3: cruce de umbral",
+      "definition": "El posterior acumulado con evidencia independiente cruza el umbral: se propone pasar a confirmed."
+    },
+    {
+      "code": "exclusion-absoluta",
+      "display": "Regla 4: exclusión absoluta",
+      "definition": "Un criterio de exclusión absoluta del protocolo está presente: se propone pasar a refuted."
+    },
+    {
+      "code": "bajo-umbral-inferior",
+      "display": "Regla 4: bajo el umbral inferior",
+      "definition": "El posterior cae bajo el umbral inferior: se propone pasar a refuted."
+    },
+    {
+      "code": "propuesta-holonmed",
+      "display": "Propuesta de HolonMed",
+      "definition": "Etiqueta de meta.tag: el recurso es una propuesta de HolonMed que una persona con aprobación nombrada debe revisar."
+    },
+    {
+      "code": "texto-libre-no-confiable",
+      "display": "Texto libre no confiable",
+      "definition": "Etiqueta de meta.tag: el dato sale de una narrativa. Es entrada no confiable y nunca origina acciones."
+    },
+    {
+      "code": "auditoria-almacen",
+      "display": "Auditoría del almacén",
+      "definition": "Etiqueta de meta.tag: AuditEvent de una lectura o escritura en el almacén de HolonMed."
+    }
+  ]
+}

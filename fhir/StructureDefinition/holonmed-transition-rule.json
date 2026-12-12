@@ -1,0 +1,64 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "holonmed-transition-rule",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule",
+  "version": "0.1.0",
+  "name": "HolonMedTransitionRule",
+  "title": "Regla de transición aplicada (HolonMed)",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "La regla de la sección 3 de la propuesta que produjo la propuesta. Sus códigos están en CodeSystem/holonmed; el Provenance de la propuesta la repite como activity.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "RiskAssessment"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Regla de transición aplicada (HolonMed)"
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "code"
+          }
+        ],
+        "constraint": [
+          {
+            "key": "hmtr-1",
+            "severity": "error",
+            "human": "La regla es una de las cinco de la sección 3 de la propuesta.",
+            "expression": "$this in ('hallazgo-bajo-umbral' | 'abduccion' | 'cruce-umbral' | 'exclusion-absoluta' | 'bajo-umbral-inferior')",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule"
+          }
+        ]
+      }
+    ]
+  }
+}

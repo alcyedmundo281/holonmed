@@ -1,0 +1,59 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "holonmed-source-protocol",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-source-protocol",
+  "version": "0.1.0",
+  "name": "HolonMedSourceProtocol",
+  "title": "Protocolo de origen (HolonMed)",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Protocolo y versión de los que sale una acción propuesta. Viaja con la acción al expediente, donde la referencia al RiskAssessment del almacén se quita porque no resuelve.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "ServiceRequest"
+    },
+    {
+      "type": "element",
+      "expression": "Communication"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "Protocolo de origen (HolonMed)"
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "max": "0"
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-source-protocol"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "string"
+          }
+        ]
+      }
+    ]
+  }
+}

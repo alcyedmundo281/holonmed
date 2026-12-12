@@ -1,0 +1,54 @@
+name: Recursos FHIR (Pages)
+
+# Sirve fhir/ en GitHub Pages para que las URL canónicas de D2
+# (https://powersemiotics.com/fhir/holonmed/...) resuelvan: el sitio
+# redirige cada URL al JSON que publica este flujo. Ver docs/PROPUESTA-FHIR.md.
+#
+# Solo se lanza a mano: publicar es una acción que sale del sistema y la
+# decide una persona (regla 4 de AGENTS.md). Fusionar en main no publica.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: fhir-pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Fallo cerrado: un JSON roto o una URL canónica que no cuelga de la
+      # base de D2 detiene la publicación.
+      - name: Comprobar los recursos
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          base = "https://powersemiotics.com/fhir/holonmed/"
+          malos = []
+          for p in sorted(pathlib.Path("fhir").glob("*/*.json")):
+              d = json.loads(p.read_text(encoding="utf-8"))
+              esperada = f"{base}{d['resourceType']}/{d['id']}"
+              if d.get("url") != esperada or p.stem != d["id"] or p.parent.name != d["resourceType"]:
+                  malos.append(f"{p}: url {d.get('url')!r}, se esperaba {esperada!r}")
+          if malos:
+              print("\n".join(malos)); sys.exit(1)
+          print("Recursos correctos")
+          PY
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: fhir
+      - id: deploy
+        uses: actions/deploy-pages@v4
