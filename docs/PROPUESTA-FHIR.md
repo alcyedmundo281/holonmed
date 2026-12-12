@@ -20,7 +20,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 | Concepto de HolonMed | Recurso (R4) | Elementos clave |
 |---|---|---|
 | Lista de problemas (Weed) | `Condition` | `clinicalStatus`, `verificationStatus`, `code`, `evidence` |
-| Hallazgo-problema | `Condition` | `code` = concepto SNOMED de hallazgo; se propone y la aprueba una persona antes de escribirse (sección 3) |
+| Hallazgo-problema | `Condition` | `code` = concepto SNOMED de hallazgo. Su propuesta vive en el almacén de HolonMed como un `RiskAssessment` (`prediction.outcome` = código del hallazgo, su posterior bajo el umbral, `basis` → las Observations); la `Condition` la escribe una persona con aprobación nombrada (sección 3) |
 | Hipótesis diagnóstica | `Condition` | HolonMed la propone en su `RiskAssessment` y su `Provenance`; la escribe una persona con aprobación nombrada (sección 3). Mientras es propuesta, su evidencia va en `RiskAssessment.basis`; al escribirse la `Condition`, pasa a `evidence.detail` → Observations |
 | Signo / prueba (token) | `Observation` | `code`, `value[x]`, `effectiveDateTime`, `interpretation` |
 | Hallazgo de visión | `Observation` + `ImagingStudy` / `DiagnosticReport` | `derivedFrom` → estudio; `device` → modelo de visión y su versión |
@@ -37,7 +37,7 @@ LR y umbrales viven en el **vocabulario** de ethosemiotics (conocimiento), no en
 
 Estas reglas codifican los principios clínicos ya fijados en HolonMed y respetan el contrato de [AGENTS.md](../AGENTS.md): HolonMed presenta información y procedencia, y la decisión clínica es humana.
 
-1. Un hallazgo que no cruza el umbral post-test **permanece como problema** (`Condition` de hallazgo) y no genera hipótesis diagnóstica. Esa `Condition` de hallazgo también se propone, y la escribe una persona con aprobación nombrada.
+1. Un hallazgo que no cruza el umbral post-test **permanece como problema** (`Condition` de hallazgo) y no genera hipótesis diagnóstica. Esa `Condition` de hallazgo también se propone: la propuesta vive en el almacén de HolonMed como un `RiskAssessment` con `prediction.outcome` = código del hallazgo, su posterior bajo el umbral y `basis` → las Observations, de modo que se propone y se audita igual que una hipótesis. La `Condition` la escribe una persona con aprobación nombrada.
 2. Una hipótesis nace por abducción desde Φ. HolonMed no escribe ninguna `Condition` en el expediente: **propone** la hipótesis, como `differential` (si compite con otras) o `provisional` (si es la única), y registra la propuesta en su `RiskAssessment` y su `Provenance`. La `Condition` la escribe un profesional con **aprobación humana nombrada** (regla 4 del contrato).
 3. Cuando el posterior acumulado, con **evidencia independiente**, cruza el umbral, HolonMed registra en su `RiskAssessment` y su `Provenance` la **propuesta** de pasar a `confirmed`. El cambio lo escribe un profesional con aprobación humana nombrada.
 4. Por exclusión absoluta (nivel 1 del protocolo), o cuando el posterior cae bajo el umbral inferior, HolonMed registra de la misma forma la **propuesta** de pasar a `refuted`. El cambio lo escribe un profesional con aprobación humana nombrada.
@@ -91,6 +91,6 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 
 ## 8. Próximos pasos (4b)
 
-Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
+Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance + acciones propuestas en draft (ServiceRequest y Communication) + AuditEvent`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
 
 Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declara, queda para la 4d con SMART on FHIR (sección 3).
