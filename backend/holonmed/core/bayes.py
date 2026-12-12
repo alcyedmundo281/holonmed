@@ -21,7 +21,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
-from ..models import InferenciaBayesiana, Infon, Polaridad
+from ..models import EvidenciaAplicada, InferenciaBayesiana, Infon, Polaridad
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +216,7 @@ class AntigenPresentingCell:
         # --- A posteriori: qué muestra la evidencia -------------------
         mapa_signos = self._mapa_signos(skill_json)
         evidencia: list[str] = []
+        aplicada: list[EvidenciaAplicada] = []
 
         # Se resuelve contra TODO lo que el protocolo declara y después se
         # mira si el signo trae cociente. Resolver sólo contra los que lo
@@ -317,6 +318,19 @@ class AntigenPresentingCell:
                 continue
 
             odds *= lr
+            aplicada.append(
+                EvidenciaAplicada(
+                    termino=infon.termino,
+                    codigo=infon.codigo,
+                    sistema=infon.sistema,
+                    polaridad=infon.polaridad,
+                    lr=lr,
+                    signo=etiqueta,
+                    valor=infon.valor,
+                    unidad=infon.unidad,
+                    timestamp=infon.timestamp,
+                )
+            )
             direccion = "a favor" if lr > 1 else "en contra"
             if tramo_activo is not None:
                 unidad_txt = infon.unidad or signo.graduacion.unidad
@@ -346,6 +360,7 @@ class AntigenPresentingCell:
             probabilidad_previa=round(prob_previa * 100, 2),
             traza_logica=traza,
             evidencia_utilizada=evidencia,
+            evidencia_aplicada=aplicada,
         )
 
     @staticmethod

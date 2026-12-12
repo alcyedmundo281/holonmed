@@ -282,6 +282,26 @@ class Infon(BaseModel):
         return self.es_valido and bool(self.cie10_code)
 
 
+class EvidenciaAplicada(BaseModel):
+    """Un hallazgo que movió la probabilidad, con su LR como número.
+
+    Es lo mismo que una línea de `evidencia_utilizada`, sin pasar por texto.
+    Existe para que un consumidor que necesita el LR —el adaptador FHIR, que
+    lo lista por elemento de `basis`— no tenga que leerlo de una frase: un
+    formato que cambia rompería el parseo en silencio.
+    """
+
+    termino: str
+    codigo: str | None = None
+    sistema: str | None = None
+    polaridad: Polaridad
+    lr: float
+    signo: str = Field(description="El signo del protocolo por el que contó")
+    valor: float | None = None
+    unidad: str | None = None
+    timestamp: str
+
+
 class InferenciaBayesiana(BaseModel):
     """Salida del motor abductivo: una hipótesis con su razonamiento visible."""
 
@@ -293,6 +313,10 @@ class InferenciaBayesiana(BaseModel):
     )
     evidencia_utilizada: list[str] = Field(
         default_factory=list, description="Qué infones movieron la aguja y cuánto"
+    )
+    evidencia_aplicada: list[EvidenciaAplicada] = Field(
+        default_factory=list,
+        description="Lo mismo que `evidencia_utilizada`, estructurado",
     )
 
     @property

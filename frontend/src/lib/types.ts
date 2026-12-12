@@ -123,6 +123,20 @@ export interface InferenciaBayesiana {
   probabilidad_previa: number;
   traza_logica: string[];
   evidencia_utilizada: string[];
+  evidencia_aplicada: EvidenciaAplicada[];
+}
+
+/** Lo mismo que `evidencia_utilizada`, con el LR como número. */
+export interface EvidenciaAplicada {
+  termino: string;
+  codigo: string | null;
+  sistema: string | null;
+  polaridad: Polaridad;
+  lr: number;
+  signo: string;
+  valor: number | null;
+  unidad: string | null;
+  timestamp: string;
 }
 
 export type EstadoDimension =

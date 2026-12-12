@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     # no el motor.
     db_path: Path = RAIZ / "data" / "holonmed.db"
 
+    # --- FHIR (docs/PROPUESTA-FHIR.md) --------------------------------
+    # El almacén FHIR propio de HolonMed: otro archivo, separado de la base de
+    # trabajo y del expediente. Ahí viven las propuestas y su auditoría.
+    fhir_almacen_path: Path = RAIZ / "data" / "fhir_almacen.db"
+    # El servidor FHIR del expediente. Sin valor por defecto a propósito: si no
+    # está configurado, nada se escribe en ningún expediente (fallo cerrado).
+    fhir_expediente_url: str | None = None
+    fhir_timeout: float = 15.0
+
     # --- Vocabulario --------------------------------------------------
     # El semilla es contenido propio y se carga solo. Cualquier otra
     # terminología se importa con scripts/importar_terminologia.py.

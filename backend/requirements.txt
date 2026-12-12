@@ -29,6 +29,10 @@ pypdf>=5.1
 # El frontmatter de las skills es YAML.
 pyyaml>=6.0
 
+# --- FHIR ---
+# Validación estructural de los recursos que escribe el adaptador.
+fhir.resources>=8.0,<9
+
 # --- Aritmética de Φ ---
 # Fuente canónica de la fórmula del acoplamiento. Fijada a una etiqueta,
 # igual que en pyproject.toml.
