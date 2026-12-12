@@ -106,6 +106,7 @@ Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declar
 **Notas de la implementación.**
 
 - `Communication` en R4 no tiene `status = draft` ni `intent`. Se usa `status = preparation`, su estado de borrador. Si hace falta `draft` literal, el recurso sería `CommunicationRequest`; queda como decisión abierta.
+- Las URL de `sistemas.py` son las de `fhir/` (D2), y el `RiskAssessment` y la `Observation` de Φ declaran sus perfiles en `meta.profile`. Las salidas del caso de prueba validan contra esos perfiles con el validador de HL7 para R4 (4.0.1).
 - `fhir.resources` 8 trae R4B, no R4 (4.0.1). En los recursos que se usan aquí la estructura coincide; los valores de los códigos no los comprueba esa librería, y por eso los estados se fijan en el código.
 - La regla 4 por posterior bajo el umbral inferior no se deriva de un tic: el núcleo no declara ese umbral. Se puede proponer construyendo la `Propuesta` a mano.
 - Quien aprueba debe ser quien revisa, y su nombre es declarado. La autenticación sigue pendiente para la 4d.
