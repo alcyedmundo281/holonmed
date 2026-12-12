@@ -8,7 +8,7 @@
 
 El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa intermedia (ni openEHR ni esquema propio): el estado del holón se construye leyendo recursos FHIR, y las salidas del sistema se escriben como recursos FHIR.
 
-**Almacén propio.** Las salidas de HolonMed (el `RiskAssessment`, la `Observation` de Φ y su `Provenance`) se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)). El almacén solo lo leen HolonMed y el profesional que revisa la propuesta; mostrar su contenido a cualquier otra persona cuenta como publicar y requiere aprobación humana nombrada (regla 4). El almacén registra también las lecturas, con `AuditEvent`.
+**Almacén propio.** Las salidas de HolonMed se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico: el `RiskAssessment`, la `Observation` de Φ, el `Provenance` de la propuesta, las acciones propuestas (`ServiceRequest` y `Communication` en `draft`), los datos de la preconsulta (`QuestionnaireResponse` y Observations) y los `AuditEvent`. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)). El almacén solo lo leen HolonMed y el profesional que revisa la propuesta; mostrar su contenido a cualquier otra persona cuenta como publicar y requiere aprobación humana nombrada (regla 4). El almacén registra también las lecturas, con `AuditEvent`.
 
 - Versión objetivo: **FHIR R4 (4.0.1)**, porque es la base de US Core. Migrar a R5 queda fuera de alcance.
 - Perfiles base: **US Core** (se restringe, no se reemplaza).
@@ -26,7 +26,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 | Hallazgo de visión | `Observation` + `ImagingStudy` / `DiagnosticReport` | `derivedFrom` → estudio; `device` → modelo de visión y su versión |
 | Subjetivo SOAP | `Composition` (o `ClinicalImpression`) | Texto fuente del log del holón |
 | Preconsulta del paciente | `Questionnaire` / `QuestionnaireResponse` | Las respuestas entran como `QuestionnaireResponse` y Observations en el almacén de HolonMed; cualquier `Condition` que se derive de ellas solo se propone y la escribe una persona aprobada |
-| Acción del holón | `ServiceRequest`, `Procedure`, `Communication` | `ServiceRequest` y `Communication` son propuestas que viven en el almacén de HolonMed (`intent` = proposal, `status` = draft); una persona aprobada decide si pasan al expediente. `reasonReference` → `Condition` (regla de Weed). Sin `MedicationRequest`: HolonMed no emite indicaciones terapéuticas |
+| Acción del holón | `ServiceRequest`, `Communication` | Son propuestas que viven en el almacén de HolonMed (`intent` = proposal, `status` = draft); una persona aprobada decide si pasan al expediente. Mientras son propuesta no usan `reasonReference`: `ServiceRequest` lleva `reasonCode` = código de la hipótesis y `supportingInfo` → el `RiskAssessment` de la propuesta; `Communication` lleva `reasonCode` = código de la hipótesis y `about` → ese `RiskAssessment`. Cuando una persona aprobada escribe la `Condition` y la acción en el expediente, `reasonReference` → esa `Condition` (regla de Weed). Sin `MedicationRequest`: HolonMed no emite indicaciones terapéuticas. Sin `Procedure`: un procedimiento lo realiza y lo registra una persona |
 | Posterior bayesiano | `RiskAssessment` | `prediction.outcome` = código de la hipótesis propuesta (no referencia a una `Condition`), `prediction.probabilityDecimal`, `basis`, `method` |
 | Φ | `Observation` (código propio) | `focus` → `RiskAssessment` de la hipótesis, `derivedFrom` → evidencia, `valueQuantity` ∈ [−1, +1] |
 | Trazabilidad | `Provenance` (dos) | De la propuesta, en el almacén: `target`, `agent` = HolonMed + versión, `entity` (snapshot), `activity`. Del expediente: `agent` = la persona que aprueba, `entity` = la propuesta de HolonMed |
@@ -67,7 +67,7 @@ Observation
 
 Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensión del `RiskAssessment` quedaría atado a ese recurso, contra el diseño; (b) la **serie temporal** de la fase 3 (dΦ/dt) sale gratis, ya que cada tic es una Observation con su `effectiveDateTime`; (c) las consultas FHIR estándar (`Observation?code=...&focus=...&_sort=date`) ya recuperan la serie.
 
-**Texto libre.** El texto de `Composition` y `QuestionnaireResponse` es dato no confiable: solo alimenta el cálculo de Φ, y el adaptador nunca ejecuta acciones a partir de él.
+**Texto libre.** El texto de `Composition` y `QuestionnaireResponse` puede convertirse en Observations del almacén y alimentar el cálculo de Φ, pero es dato no confiable y nunca origina acciones.
 
 ## 5. Ejemplo trabajado: Parkinson (MDS 2015)
 
