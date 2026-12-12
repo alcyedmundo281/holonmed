@@ -10,7 +10,7 @@
   "experimental": true,
   "date": "2026-12-12",
   "publisher": "PowerSemiotics",
-  "description": "Posterior bayesiano de una hipótesis o de un hallazgo-problema que HolonMed propone. Vive en el almacén propio de HolonMed, nunca en el expediente. La hipótesis va como código en prediction.outcome, no como referencia a una Condition: la Condition la escribe una persona con aprobación nombrada.",
+  "description": "Posterior bayesiano de una hipótesis o de un hallazgo-problema que HolonMed propone. Vive en el almacén propio de HolonMed, nunca en el expediente. La hipótesis va como código en prediction.outcome, no como referencia a una Condition: la Condition la escribe una persona con aprobación nombrada. Declara el estado de verificación propuesto y la regla de la sección 3 que lo produjo.",
   "fhirVersion": "4.0.1",
   "kind": "resource",
   "abstract": false,
@@ -32,9 +32,9 @@
           },
           {
             "key": "hmra-2",
-            "severity": "warning",
-            "human": "Hay un LR aplicado por cada elemento de basis (D4).",
-            "expression": "extension.where(url = 'https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio').count() = basis.count()",
+            "severity": "error",
+            "human": "Cada elemento de basis tiene a lo sumo un LR aplicado (D4). Un protocolo categórico no aplica LR y su basis va sin extensión.",
+            "expression": "extension.where(url = 'https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio').extension.where(url = 'basis').value.ofType(Reference).reference.isDistinct()",
             "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment"
           }
         ]
@@ -68,6 +68,36 @@
         ]
       },
       {
+        "id": "RiskAssessment.extension:proposedVerificationStatus",
+        "path": "RiskAssessment.extension",
+        "sliceName": "proposedVerificationStatus",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-proposed-verification-status"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RiskAssessment.extension:transitionRule",
+        "path": "RiskAssessment.extension",
+        "sliceName": "transitionRule",
+        "min": 1,
+        "max": "1",
+        "type": [
+          {
+            "code": "Extension",
+            "profile": [
+              "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-transition-rule"
+            ]
+          }
+        ]
+      },
+      {
         "id": "RiskAssessment.subject",
         "path": "RiskAssessment.subject",
         "type": [
@@ -96,7 +126,7 @@
         "id": "RiskAssessment.prediction.outcome",
         "path": "RiskAssessment.prediction.outcome",
         "min": 1,
-        "short": "Código de la hipótesis o del hallazgo propuesto (SNOMED CT)"
+        "short": "Código de la hipótesis o del hallazgo propuesto (vocabulario de HolonMed o SNOMED CT)"
       },
       {
         "id": "RiskAssessment.prediction.probability[x]",

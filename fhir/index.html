@@ -12,10 +12,14 @@
 <code>https://powersemiotics.com/fhir/holonmed</code>. Fuente y mapeo:
 <a href="https://github.com/alcyedmundo281/holonmed/blob/main/docs/PROPUESTA-FHIR.md">docs/PROPUESTA-FHIR.md</a>.</p>
 <ul>
-<li><a href="CodeSystem/holonmed.json">CodeSystem/holonmed</a>: códigos propios (<code>coupling-coefficient</code>, <code>analytic-derived</code>).</li>
+<li><a href="CodeSystem/holonmed.json">CodeSystem/holonmed</a>: códigos propios (Φ y su categoría, método, reglas de transición, etiquetas).</li>
+<li><a href="CodeSystem/holonmed-vocabulary.json">CodeSystem/holonmed-vocabulary</a>: sistema de los códigos <code>HM:</code> del vocabulario.</li>
 <li><a href="StructureDefinition/holonmed-coupling-coefficient.json">StructureDefinition/holonmed-coupling-coefficient</a>: Φ como Observation propia (D1).</li>
 <li><a href="StructureDefinition/holonmed-risk-assessment.json">StructureDefinition/holonmed-risk-assessment</a>: la propuesta de HolonMed (posterior bayesiano).</li>
 <li><a href="StructureDefinition/holonmed-applied-likelihood-ratio.json">StructureDefinition/holonmed-applied-likelihood-ratio</a>: LR aplicado a cada elemento de <code>basis</code> (D4).</li>
+<li><a href="StructureDefinition/holonmed-proposed-verification-status.json">StructureDefinition/holonmed-proposed-verification-status</a>: estado de verificación propuesto.</li>
+<li><a href="StructureDefinition/holonmed-transition-rule.json">StructureDefinition/holonmed-transition-rule</a>: regla de transición aplicada.</li>
+<li><a href="StructureDefinition/holonmed-source-protocol.json">StructureDefinition/holonmed-source-protocol</a>: protocolo de origen de una acción propuesta.</li>
 </ul>
 <p>HolonMed no emite diagnósticos ni indicaciones terapéuticas. Sus salidas son propuestas que un profesional evalúa.</p>
 </body>

@@ -3,11 +3,11 @@ name: Recursos FHIR (Pages)
 # Sirve fhir/ en GitHub Pages para que las URL canónicas de D2
 # (https://powersemiotics.com/fhir/holonmed/...) resuelvan: el sitio
 # redirige cada URL al JSON que publica este flujo. Ver docs/PROPUESTA-FHIR.md.
+#
+# Solo se lanza a mano: publicar es una acción que sale del sistema y la
+# decide una persona (regla 4 de AGENTS.md). Fusionar en main no publica.
 
 on:
-  push:
-    branches: [main]
-    paths: ['fhir/**', '.github/workflows/fhir-pages.yml']
   workflow_dispatch:
 
 permissions:

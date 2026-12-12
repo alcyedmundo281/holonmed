@@ -1,0 +1,16 @@
+{
+  "resourceType": "CodeSystem",
+  "id": "holonmed-vocabulary",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary",
+  "version": "0.1.0",
+  "name": "HolonMedVocabulary",
+  "title": "Vocabulario de HolonMed",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Códigos HM: del vocabulario controlado de HolonMed (backend/data/vocabulario_semilla.json en el repositorio). Este recurso solo declara el sistema: los conceptos, sus LR y umbrales viven en el vocabulario versionado, y el Provenance de cada propuesta cita su versión.",
+  "caseSensitive": true,
+  "content": "not-present"
+}
