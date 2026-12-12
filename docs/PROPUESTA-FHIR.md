@@ -8,7 +8,7 @@
 
 El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa intermedia (ni openEHR ni esquema propio): el estado del holón se construye leyendo recursos FHIR, y las salidas del sistema se escriben como recursos FHIR.
 
-**Almacén propio.** Las salidas de HolonMed (el `RiskAssessment`, la `Observation` de Φ y su `Provenance`) se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)).
+**Almacén propio.** Las salidas de HolonMed (el `RiskAssessment`, la `Observation` de Φ y su `Provenance`) se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)). El almacén solo lo leen HolonMed y el profesional que revisa la propuesta; mostrar su contenido a cualquier otra persona cuenta como publicar y requiere aprobación humana nombrada (regla 4).
 
 - Versión objetivo: **FHIR R4 (4.0.1)**, porque es la base de US Core y de la mayoría de los EHR en EE. UU. Migrar a R5 queda fuera de alcance.
 - Perfiles base: **US Core** (se restringe, no se reemplaza).
@@ -21,7 +21,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 |---|---|---|
 | Lista de problemas (Weed) | `Condition` | `clinicalStatus`, `verificationStatus`, `code`, `evidence` |
 | Hallazgo-problema | `Condition` | `code` = concepto SNOMED de hallazgo; se propone y la aprueba una persona antes de escribirse (sección 3) |
-| Hipótesis diagnóstica | `Condition` | HolonMed la propone en su `RiskAssessment` y su `Provenance`; la escribe una persona con aprobación nombrada (sección 3). `evidence.detail` → Observations |
+| Hipótesis diagnóstica | `Condition` | HolonMed la propone en su `RiskAssessment` y su `Provenance`; la escribe una persona con aprobación nombrada (sección 3). Mientras es propuesta, su evidencia va en `RiskAssessment.basis`; al escribirse la `Condition`, pasa a `evidence.detail` → Observations |
 | Signo / prueba (token) | `Observation` | `code`, `value[x]`, `effectiveDateTime`, `interpretation` |
 | Hallazgo de visión | `Observation` + `ImagingStudy` / `DiagnosticReport` | `derivedFrom` → estudio; `device` → modelo de visión y su versión |
 | Subjetivo SOAP | `Composition` (o `ClinicalImpression`) | Texto fuente del log del holón |
@@ -45,6 +45,8 @@ Estas reglas codifican los principios clínicos ya fijados en HolonMed y respeta
 6. **Fallo cerrado:** ante un dato ausente, un código que no resuelve o un perfil que no valida, el adaptador se detiene y explica por qué. No completa ni aproxima.
 
 Hay dos `Provenance`. El de cada propuesta queda en el almacén de HolonMed, con la regla aplicada. Cuando una persona aprobada escribe la `Condition` en el expediente, se crea allí un `Provenance` nuevo con su nombre como `agent` y una referencia a la propuesta de HolonMed como `entity`.
+
+**Pendiente conocido: autenticación de quien aprueba.** Hoy el nombre de quien aprueba se declara, no se autentica. Queda fuera del alcance de la 4a y se resolverá con la autenticación de SMART on FHIR en la 4d.
 
 ## 4. Φ en FHIR
 
@@ -70,7 +72,7 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 - **Núcleo previo (parkinsonismo):** Observations de bradicinesia y de temblor de reposo o rigidez. HolonMed propone la hipótesis "parkinsonismo" en su `RiskAssessment` y su `Provenance`; una vez que un profesional con aprobación nombrada escribe la `Condition`, se habilita la evaluación posterior.
 - **Criterios de exclusión absolutos (nivel 1):** cada uno es una Observation. Si alguno está presente, HolonMed propone pasar la hipótesis Parkinson a `refuted`, con `Provenance` que cita el criterio; el cambio lo escribe un profesional con aprobación nombrada.
 - **Banderas rojas (nivel 2):** Observations; las contrarrestables se registran junto con la Observation que las contrarresta (`hasMember`), de modo que el balance de enteros sea reconstruible.
-- **Criterios de apoyo (nivel 3):** Observations de apoyo (p. ej. respuesta a levodopa). Entran como `evidence.detail` de la hipótesis.
+- **Criterios de apoyo (nivel 3):** Observations de apoyo (p. ej. respuesta a levodopa). Mientras la hipótesis es una propuesta, entran en `RiskAssessment.basis`; solo cuando una persona aprobada escribe la `Condition` en el expediente, pasan a su `evidence.detail`.
 - **Salidas:** `RiskAssessment` (posterior) y `Observation` de Φ para "enfermedad de Parkinson", en el almacén de HolonMed. El `RiskAssessment` lleva la hipótesis como código en `prediction.outcome`, y la `Observation` de Φ apunta a ese `RiskAssessment` con `focus`.
 
 ## 6. Decisiones de diseño
@@ -88,3 +90,5 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 ## 8. Próximos pasos (4b)
 
 Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
+
+Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declara, queda para la 4d con SMART on FHIR (sección 3).
