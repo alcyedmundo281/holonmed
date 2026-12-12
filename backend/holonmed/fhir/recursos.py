@@ -115,7 +115,10 @@ def construir(propuesta: Propuesta) -> Paquete:
             {
                 "resourceType": "Observation",
                 "id": nuevo_id("phi"),
-                "meta": {"tag": [_etiqueta(S.ETIQUETA_PROPUESTA)]},
+                "meta": {
+                    "profile": [S.PERFIL_PHI],
+                    "tag": [_etiqueta(S.ETIQUETA_PROPUESTA)],
+                },
                 "status": "final",
                 "category": [
                     {
@@ -239,12 +242,14 @@ def _riesgo(propuesta: Propuesta, id_: str, basis: list[str], disp_ref: str) -> 
         {"url": S.EXT_REGLA, "valueCode": propuesta.regla},
     ]
     for r, ev in zip(basis, propuesta.evidencia, strict=True):
+        # Un protocolo categórico no aplica LR: ese elemento de basis va sin
+        # extensión. La polaridad no se repite: está en la Observation.
+        if ev.lr is None:
+            continue
         partes: list[Recurso] = [
             {"url": "basis", "valueReference": {"reference": r}},
-            {"url": "polaridad", "valueCode": ev.polaridad},
+            {"url": "likelihoodRatio", "valueDecimal": ev.lr},
         ]
-        if ev.lr is not None:
-            partes.append({"url": "lr", "valueDecimal": ev.lr})
         extensiones.append({"url": S.EXT_LR, "extension": partes})
 
     prediccion: Recurso = {
@@ -259,7 +264,10 @@ def _riesgo(propuesta: Propuesta, id_: str, basis: list[str], disp_ref: str) -> 
     recurso: Recurso = {
         "resourceType": "RiskAssessment",
         "id": id_,
-        "meta": {"tag": [_etiqueta(S.ETIQUETA_PROPUESTA)]},
+        "meta": {
+            "profile": [S.PERFIL_RIESGO],
+            "tag": [_etiqueta(S.ETIQUETA_PROPUESTA)],
+        },
         "extension": extensiones,
         # 'preliminary': es una propuesta, no una conclusión.
         "status": "preliminary",

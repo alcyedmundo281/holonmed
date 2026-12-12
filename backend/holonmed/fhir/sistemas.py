@@ -1,27 +1,40 @@
 """URL canónicas y sistemas de codificación (decisión D2 de la propuesta).
 
-Las URL bajo `CANONICA` todavía no resuelven: hay que publicarlas, o
-redirigirlas al repositorio, antes de que un consumidor externo las necesite.
+Cada URL de recurso de este módulo tiene su CodeSystem o StructureDefinition en
+`fhir/` del repositorio, y deben coincidir: un recurso que cite una URL sin
+definición no valida contra los perfiles. Hasta que `fhir/` se publique y el
+sitio redirija las URL, no resuelven fuera del repositorio.
 """
 
 from .modelos import FalloCerrado
 
 CANONICA = "https://powersemiotics.com/fhir/holonmed"
 
-CS_ACOPLAMIENTO = f"{CANONICA}/CodeSystem/coupling-coefficient"
+# Un solo CodeSystem para los códigos propios: Φ, su categoría, el método, las
+# reglas de la sección 3 y las etiquetas. Los nombres separados dicen para qué
+# se usa cada código.
+CS_HOLONMED = f"{CANONICA}/CodeSystem/holonmed"
+CS_ACOPLAMIENTO = CS_HOLONMED
 CODIGO_ACOPLAMIENTO = "coupling-coefficient"
-CS_CATEGORIA = f"{CANONICA}/CodeSystem/observation-category"
+CS_CATEGORIA = CS_HOLONMED
 CATEGORIA_ANALITICA = "analytic-derived"
-CS_VOCABULARIO = f"{CANONICA}/CodeSystem/vocabulario"
-CS_REGLA = f"{CANONICA}/CodeSystem/regla-transicion"
-CS_METODO = f"{CANONICA}/CodeSystem/metodo"
-CS_ETIQUETA = f"{CANONICA}/CodeSystem/etiqueta"
+CS_REGLA = CS_HOLONMED
+CS_METODO = CS_HOLONMED
+CS_ETIQUETA = CS_HOLONMED
+# Los códigos HM: del vocabulario controlado.
+CS_VOCABULARIO = f"{CANONICA}/CodeSystem/holonmed-vocabulary"
 
-# Una extensión compleja por elemento de `basis` (decisión D4).
-EXT_LR = f"{CANONICA}/StructureDefinition/likelihood-ratio"
-EXT_ESTADO_PROPUESTO = f"{CANONICA}/StructureDefinition/proposed-verification-status"
-EXT_REGLA = f"{CANONICA}/StructureDefinition/transition-rule"
-EXT_PROTOCOLO = f"{CANONICA}/StructureDefinition/source-protocol"
+# Una extensión compleja por elemento de `basis` que tenga LR (decisión D4).
+EXT_LR = f"{CANONICA}/StructureDefinition/holonmed-applied-likelihood-ratio"
+EXT_ESTADO_PROPUESTO = (
+    f"{CANONICA}/StructureDefinition/holonmed-proposed-verification-status"
+)
+EXT_REGLA = f"{CANONICA}/StructureDefinition/holonmed-transition-rule"
+EXT_PROTOCOLO = f"{CANONICA}/StructureDefinition/holonmed-source-protocol"
+
+# Perfiles de las salidas.
+PERFIL_RIESGO = f"{CANONICA}/StructureDefinition/holonmed-risk-assessment"
+PERFIL_PHI = f"{CANONICA}/StructureDefinition/holonmed-coupling-coefficient"
 
 # Identificador con el que el expediente cita una propuesta del almacén, que
 # no puede resolver por referencia.
@@ -63,7 +76,7 @@ def uri_de_sistema(nombre: str) -> str:
     clave = nombre.strip().lower()
     if clave in _SISTEMAS:
         return _SISTEMAS[clave]
-    if nombre in _SISTEMAS.values() or nombre in (CS_ACOPLAMIENTO, CS_REGLA):
+    if nombre in _SISTEMAS.values() or nombre == CS_HOLONMED:
         return nombre
     raise FalloCerrado(
         f"El sistema de codificación '{nombre}' no tiene URI FHIR declarada; "

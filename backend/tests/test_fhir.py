@@ -128,7 +128,23 @@ def test_riskassessment_lleva_la_hipotesis_como_codigo_y_el_lr_por_basis():
     assert len(lrs) == len(basis)
     primera = {x["url"]: x for x in lrs[0]["extension"]}
     assert primera["basis"]["valueReference"]["reference"] == basis[0]
-    assert primera["lr"]["valueDecimal"] == 4.0
+    assert primera["likelihoodRatio"]["valueDecimal"] == 4.0
+    # La polaridad está en la Observation de basis, no en la extensión.
+    assert set(primera) == {"basis", "likelihoodRatio"}
+    assert ra["meta"]["profile"] == [S.PERFIL_RIESGO]
+
+
+def test_un_elemento_de_basis_sin_lr_va_sin_extension():
+    """Protocolo categórico: el elemento entra en basis, pero no hay LR que auditar."""
+    base = _propuesta()
+    ev = [base.evidencia[0], base.evidencia[1].model_copy(update={"lr": None})]
+    p = construir(_propuesta(evidencia=ev))
+    ra = p.riesgo
+    lrs = [e for e in ra["extension"] if e["url"] == S.EXT_LR]
+    assert len(ra["basis"]) == 2
+    assert [x["extension"][0]["valueReference"]["reference"] for x in lrs] == [
+        ra["basis"][0]["reference"]
+    ]
 
 
 def test_la_evidencia_de_texto_libre_queda_marcada_como_no_confiable():
@@ -149,6 +165,7 @@ def test_phi_es_una_observation_con_focus_al_riskassessment():
         "code": S.CODIGO_ACOPLAMIENTO,
     }
     assert phi["focus"] == [{"reference": ref(p.riesgo)}]
+    assert phi["meta"]["profile"] == [S.PERFIL_PHI]
     assert phi["valueQuantity"]["value"] == 0.61
     assert [d["reference"] for d in phi["derivedFrom"]] == [
         b["reference"] for b in p.riesgo["basis"]
