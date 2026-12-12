@@ -1,0 +1,96 @@
+# Propuesta: mapeo de HolonMed a FHIR (fase 4a)
+
+**Estado**: propuesta. Define el mapeo; no hay código todavía. Las cuatro decisiones de diseño están resueltas en la sección 6. Caso de referencia: el propio HolonMed, con el protocolo de Parkinson (criterios MDS 2015) de la fase 2 como ejemplo trabajado.
+
+---
+
+## 1. Decisión de arquitectura
+
+El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa intermedia (ni openEHR ni esquema propio): el estado del holón se construye leyendo recursos FHIR, y las salidas del sistema se escriben como recursos FHIR.
+
+**Almacén propio.** Las salidas de HolonMed se guardan en un almacén FHIR propio de HolonMed, separado del expediente clínico: el `RiskAssessment`, la `Observation` de Φ, el `Provenance` de la propuesta, las acciones propuestas (`ServiceRequest` y `Communication` en `draft`), los datos de la preconsulta (`QuestionnaireResponse` y Observations) y los `AuditEvent`. Como no tocan el expediente, no requieren aprobación. Nada pasa al expediente sin aprobación humana nombrada (regla 4 de [AGENTS.md](../AGENTS.md)). El almacén solo lo leen HolonMed y el profesional que revisa la propuesta; mostrar su contenido a cualquier otra persona cuenta como publicar y requiere aprobación humana nombrada (regla 4). El almacén registra también las lecturas, con `AuditEvent`.
+
+- Versión objetivo: **FHIR R4 (4.0.1)**, porque es la base de US Core. Migrar a R5 queda fuera de alcance.
+- Perfiles base: **US Core** (se restringe, no se reemplaza).
+- Terminologías: SNOMED CT (hallazgos, condiciones), LOINC (laboratorio, mediciones), ICD-10-CM solo como codificación secundaria de condiciones.
+- Principio rector: **un recurso por tipo de cosa**. Hechos clínicos van en `Observation`/`Condition`; inferencias van en `RiskAssessment`; el acoplamiento Φ va en su propio `Observation`; la procedencia va en `Provenance`. Nada de lo inferido se mezcla con un hecho.
+
+## 2. Tabla de mapeo
+
+| Concepto de HolonMed | Recurso (R4) | Elementos clave |
+|---|---|---|
+| Lista de problemas (Weed) | `Condition` | `clinicalStatus`, `verificationStatus`, `code`, `evidence` |
+| Hallazgo-problema | `Condition` | `code` = concepto SNOMED de hallazgo. Su propuesta vive en el almacén de HolonMed como un `RiskAssessment` (`prediction.outcome` = código del hallazgo, su posterior bajo el umbral, `basis` → las Observations); la `Condition` la escribe una persona con aprobación nombrada (sección 3) |
+| Hipótesis diagnóstica | `Condition` | HolonMed la propone en su `RiskAssessment` y su `Provenance`; la escribe una persona con aprobación nombrada (sección 3). Mientras es propuesta, su evidencia va en `RiskAssessment.basis`; al escribirse la `Condition`, pasa a `evidence.detail` → Observations |
+| Signo / prueba (token) | `Observation` | `code`, `value[x]`, `effectiveDateTime`, `interpretation` |
+| Hallazgo de visión | `Observation` + `ImagingStudy` / `DiagnosticReport` | `derivedFrom` → estudio; `device` → modelo de visión y su versión |
+| Subjetivo SOAP | `Composition` (o `ClinicalImpression`) | Texto fuente del log del holón |
+| Preconsulta del paciente | `Questionnaire` / `QuestionnaireResponse` | Las respuestas entran como `QuestionnaireResponse` y Observations en el almacén de HolonMed; cualquier `Condition` que se derive de ellas solo se propone y la escribe una persona aprobada |
+| Acción del holón | `ServiceRequest`, `Communication` | Son propuestas que viven en el almacén de HolonMed (`intent` = proposal, `status` = draft); una persona aprobada decide si pasan al expediente. Mientras son propuesta no usan `reasonReference`: `ServiceRequest` lleva `reasonCode` = código de la hipótesis y `supportingInfo` → el `RiskAssessment` de la propuesta; `Communication` lleva `reasonCode` = código de la hipótesis y `about` → ese `RiskAssessment`. Cuando una persona aprobada escribe la `Condition` y la acción en el expediente, `reasonReference` → esa `Condition` (regla de Weed). Sin `MedicationRequest`: HolonMed no emite indicaciones terapéuticas. Sin `Procedure`: un procedimiento lo realiza y lo registra una persona |
+| Posterior bayesiano | `RiskAssessment` | `prediction.outcome` = código de la hipótesis propuesta (no referencia a una `Condition`), `prediction.probabilityDecimal`, `basis`, `method` |
+| Φ | `Observation` (código propio) | `focus` → `RiskAssessment` de la hipótesis, `derivedFrom` → evidencia, `valueQuantity` ∈ [−1, +1] |
+| Trazabilidad | `Provenance` (dos) | De la propuesta, en el almacén: `target`, `agent` = HolonMed + versión, `entity` (snapshot), `activity`. Del expediente: `agent` = la persona que aprueba, `entity` = la propuesta de HolonMed |
+
+LR y umbrales viven en el **vocabulario** de ethosemiotics (conocimiento), no en cada Observation (instancia). Para auditoría, el `RiskAssessment` lleva una extensión que lista el LR aplicado a cada elemento de `basis`.
+
+## 3. Reglas de transición de `Condition.verificationStatus`
+
+Estas reglas codifican los principios clínicos ya fijados en HolonMed y respetan el contrato de [AGENTS.md](../AGENTS.md): HolonMed presenta información y procedencia, y la decisión clínica es humana.
+
+1. Un hallazgo que no cruza el umbral post-test **permanece como problema** (`Condition` de hallazgo) y no genera hipótesis diagnóstica. Esa `Condition` de hallazgo también se propone: la propuesta vive en el almacén de HolonMed como un `RiskAssessment` con `prediction.outcome` = código del hallazgo, su posterior bajo el umbral y `basis` → las Observations, de modo que se propone y se audita igual que una hipótesis. La `Condition` la escribe una persona con aprobación nombrada.
+2. Una hipótesis nace por abducción desde Φ. HolonMed no escribe ninguna `Condition` en el expediente: **propone** la hipótesis, como `differential` (si compite con otras) o `provisional` (si es la única), y registra la propuesta en su `RiskAssessment` y su `Provenance`. La `Condition` la escribe un profesional con **aprobación humana nombrada** (regla 4 del contrato).
+3. Cuando el posterior acumulado, con **evidencia independiente**, cruza el umbral, HolonMed registra en su `RiskAssessment` y su `Provenance` la **propuesta** de pasar a `confirmed`. El cambio lo escribe un profesional con aprobación humana nombrada.
+4. Por exclusión absoluta (nivel 1 del protocolo), o cuando el posterior cae bajo el umbral inferior, HolonMed registra de la misma forma la **propuesta** de pasar a `refuted`. El cambio lo escribe un profesional con aprobación humana nombrada.
+5. La evidencia no independiente no se suma. Una bandera roja débil no se admite: no entra como `Observation` de apoyo (parsimonia).
+6. **Fallo cerrado:** ante un dato ausente, un código que no resuelve o un perfil que no valida, el adaptador se detiene y explica por qué. No completa ni aproxima.
+
+Hay dos `Provenance`. El de cada propuesta queda en el almacén de HolonMed, con la regla aplicada. Cuando una persona aprobada escribe la `Condition` en el expediente, se crea allí un `Provenance` nuevo con su nombre como `agent` y una referencia a la propuesta de HolonMed como `entity`.
+
+**Pendiente conocido: autenticación de quien aprueba.** Hoy el nombre de quien aprueba se declara, no se autentica. Queda fuera del alcance de la 4a y se resolverá con la autenticación de SMART on FHIR en la 4d.
+
+## 4. Φ en FHIR
+
+Decisión D1: Φ es un `Observation` independiente.
+
+```
+Observation
+  status:            final
+  category:          (CodeSystem HolonMed) "analytic-derived"
+  code:              holonmed-cs#coupling-coefficient
+  subject:           Patient
+  focus:             RiskAssessment (prediction.outcome = la hipótesis evaluada)
+  effectiveDateTime: instante del tic
+  valueQuantity:     valor ∈ [-1, +1], unidad UCUM "1"
+  derivedFrom:       [Observation, QuestionnaireResponse, Composition...]  (el contexto usado)
+  device:            HolonMed + versión de ethosemiotics
+```
+
+Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensión del `RiskAssessment` quedaría atado a ese recurso, contra el diseño; (b) la **serie temporal** de la fase 3 (dΦ/dt) sale gratis, ya que cada tic es una Observation con su `effectiveDateTime`; (c) las consultas FHIR estándar (`Observation?code=...&focus=...&_sort=date`) ya recuperan la serie.
+
+**Texto libre.** El texto de `Composition` y `QuestionnaireResponse` puede convertirse en Observations del almacén y alimentar el cálculo de Φ, pero es dato no confiable y nunca origina acciones.
+
+## 5. Ejemplo trabajado: Parkinson (MDS 2015)
+
+- **Núcleo previo (parkinsonismo):** Observations de bradicinesia y de temblor de reposo o rigidez. HolonMed propone la hipótesis "parkinsonismo" en su `RiskAssessment` y su `Provenance`; una vez que un profesional con aprobación nombrada escribe la `Condition`, se habilita la evaluación posterior.
+- **Criterios de exclusión absolutos (nivel 1):** cada uno es una Observation. Si alguno está presente, HolonMed propone pasar la hipótesis Parkinson a `refuted`, con `Provenance` que cita el criterio; el cambio lo escribe un profesional con aprobación nombrada.
+- **Banderas rojas (nivel 2):** Observations; las contrarrestables se registran junto con la Observation que las contrarresta (`hasMember`), de modo que el balance de enteros sea reconstruible.
+- **Criterios de apoyo (nivel 3):** Observations de apoyo (p. ej. respuesta a levodopa). Mientras la hipótesis es una propuesta, entran en `RiskAssessment.basis`; solo cuando una persona aprobada escribe la `Condition` en el expediente, pasan a su `evidence.detail`.
+- **Salidas:** `RiskAssessment` (posterior) y `Observation` de Φ para "enfermedad de Parkinson", en el almacén de HolonMed. El `RiskAssessment` lleva la hipótesis como código en `prediction.outcome`, y la `Observation` de Φ apunta a ese `RiskAssessment` con `focus`.
+
+## 6. Decisiones de diseño
+
+- **D1. Φ como `Observation` propia**, no como extensión del `RiskAssessment`. Mantiene a Φ como eje independiente del posterior (sección 4).
+- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles (por ejemplo `https://powersemiotics.com/fhir/holonmed/CodeSystem/coupling-coefficient`). Hay que publicar esas URL, o redirigirlas al repo, antes de que un consumidor externo necesite resolverlas.
+- **D3. El tic de la fase 3 es por evento clínico nuevo.** dΦ/dt se calcula sobre el tiempo real transcurrido entre eventos, no sobre intervalos fijos.
+- **D4. El LR aplicado va como extensión en el `RiskAssessment`**, uno por elemento de `basis`. El `Provenance` conserva las versiones de HolonMed y del vocabulario.
+
+## 7. Restricciones del repositorio público
+
+- Los ejemplos y datos de prueba son **sintéticos** (Synthea o escritos a mano). Sin nombres de instituciones ni datos identificables (regla 1 de AGENTS.md).
+- De SNOMED CT solo se publican **identificadores de concepto**, nunca archivos de distribución (RF2) ni descripciones copiadas en bloque. Revisar los términos de la licencia antes de publicar el vocabulario.
+
+## 8. Próximos pasos (4b)
+
+Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance + acciones propuestas en draft (ServiceRequest y Communication) + AuditEvent`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
+
+Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declara, queda para la 4d con SMART on FHIR (sección 3).
