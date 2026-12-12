@@ -1,0 +1,29 @@
+{
+  "resourceType": "CodeSystem",
+  "id": "holonmed",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed",
+  "version": "0.1.0",
+  "name": "HolonMedCodes",
+  "title": "Códigos de HolonMed",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Códigos propios de HolonMed para las salidas analíticas que guarda en su almacén FHIR. Solo contiene conceptos que no existen en SNOMED CT ni en LOINC.",
+  "caseSensitive": true,
+  "content": "complete",
+  "count": 2,
+  "concept": [
+    {
+      "code": "analytic-derived",
+      "display": "Derivado analítico",
+      "definition": "Observación que HolonMed calcula a partir de otros datos. No es una medición ni un hallazgo clínico, y no entra en el expediente."
+    },
+    {
+      "code": "coupling-coefficient",
+      "display": "Coeficiente de acoplamiento (Φ)",
+      "definition": "Acoplamiento Φ entre el contexto clínico usado y una hipótesis propuesta, en el intervalo [-1, +1]. Es un eje independiente: no modifica la probabilidad posterior de la hipótesis."
+    }
+  ]
+}

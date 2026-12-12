@@ -80,7 +80,13 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 ## 6. Decisiones de diseño
 
 - **D1. Φ como `Observation` propia**, no como extensión del `RiskAssessment`. Mantiene a Φ como eje independiente del posterior (sección 4).
-- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles (por ejemplo `https://powersemiotics.com/fhir/holonmed/CodeSystem/coupling-coefficient`). Hay que publicar esas URL, o redirigirlas al repo, antes de que un consumidor externo necesite resolverlas.
+- **D2. URL canónicas bajo `https://powersemiotics.com/fhir/holonmed`** para el CodeSystem y los perfiles. Los recursos están en [`fhir/`](../fhir/):
+  - `https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed` (códigos `coupling-coefficient` y `analytic-derived`)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-coupling-coefficient` (Φ, D1)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-risk-assessment` (la propuesta)
+  - `https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio` (LR aplicado, D4)
+
+  El flujo `fhir-pages.yml` publica `fhir/` en GitHub Pages y el sitio redirige cada URL canónica a su JSON. Hasta que ambas cosas estén hechas, las URL no resuelven y no deben usarse fuera.
 - **D3. El tic de la fase 3 es por evento clínico nuevo.** dΦ/dt se calcula sobre el tiempo real transcurrido entre eventos, no sobre intervalos fijos.
 - **D4. El LR aplicado va como extensión en el `RiskAssessment`**, uno por elemento de `basis`. El `Provenance` conserva las versiones de HolonMed y del vocabulario.
 

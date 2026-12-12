@@ -1,0 +1,115 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "holonmed-applied-likelihood-ratio",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio",
+  "version": "0.1.0",
+  "name": "HolonMedAppliedLikelihoodRatio",
+  "title": "LR aplicado (HolonMed)",
+  "status": "draft",
+  "experimental": true,
+  "date": "2026-12-12",
+  "publisher": "PowerSemiotics",
+  "description": "Razón de verosimilitud que HolonMed aplicó a un elemento de RiskAssessment.basis (decisión D4). Sirve para auditar el cálculo; el valor de referencia vive en el vocabulario de ethosemiotics, y sus versiones en el Provenance de la propuesta.",
+  "fhirVersion": "4.0.1",
+  "kind": "complex-type",
+  "abstract": false,
+  "context": [
+    {
+      "type": "element",
+      "expression": "RiskAssessment"
+    }
+  ],
+  "type": "Extension",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Extension",
+        "path": "Extension",
+        "short": "LR aplicado a un elemento de basis",
+        "min": 0,
+        "max": "*"
+      },
+      {
+        "id": "Extension.extension",
+        "path": "Extension.extension",
+        "slicing": {
+          "discriminator": [
+            {
+              "type": "value",
+              "path": "url"
+            }
+          ],
+          "rules": "closed"
+        }
+      },
+      {
+        "id": "Extension.extension:basis",
+        "path": "Extension.extension",
+        "sliceName": "basis",
+        "min": 1,
+        "max": "1",
+        "short": "Elemento de RiskAssessment.basis al que se aplicó el LR"
+      },
+      {
+        "id": "Extension.extension:basis.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "basis"
+      },
+      {
+        "id": "Extension.extension:basis.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "Reference"
+          }
+        ]
+      },
+      {
+        "id": "Extension.extension:likelihoodRatio",
+        "path": "Extension.extension",
+        "sliceName": "likelihoodRatio",
+        "min": 1,
+        "max": "1",
+        "short": "Valor del LR aplicado (mayor que 0)",
+        "constraint": [
+          {
+            "key": "hmlr-1",
+            "severity": "error",
+            "human": "El LR es mayor que 0.",
+            "expression": "value.ofType(decimal) > 0",
+            "source": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio"
+          }
+        ]
+      },
+      {
+        "id": "Extension.extension:likelihoodRatio.url",
+        "path": "Extension.extension.url",
+        "fixedUri": "likelihoodRatio"
+      },
+      {
+        "id": "Extension.extension:likelihoodRatio.value[x]",
+        "path": "Extension.extension.value[x]",
+        "min": 1,
+        "type": [
+          {
+            "code": "decimal"
+          }
+        ]
+      },
+      {
+        "id": "Extension.url",
+        "path": "Extension.url",
+        "fixedUri": "https://powersemiotics.com/fhir/holonmed/StructureDefinition/holonmed-applied-likelihood-ratio"
+      },
+      {
+        "id": "Extension.value[x]",
+        "path": "Extension.value[x]",
+        "max": "0"
+      }
+    ]
+  }
+}

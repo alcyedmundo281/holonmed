@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>HolonMed: recursos de conformidad FHIR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}code{font-size:.9em}</style>
+</head>
+<body>
+<h1>HolonMed: recursos de conformidad FHIR R4</h1>
+<p>Borrador (versión 0.1.0, estado <code>draft</code>). Base canónica:
+<code>https://powersemiotics.com/fhir/holonmed</code>. Fuente y mapeo:
+<a href="https://github.com/alcyedmundo281/holonmed/blob/main/docs/PROPUESTA-FHIR.md">docs/PROPUESTA-FHIR.md</a>.</p>
+<ul>
+<li><a href="CodeSystem/holonmed.json">CodeSystem/holonmed</a>: códigos propios (<code>coupling-coefficient</code>, <code>analytic-derived</code>).</li>
+<li><a href="StructureDefinition/holonmed-coupling-coefficient.json">StructureDefinition/holonmed-coupling-coefficient</a>: Φ como Observation propia (D1).</li>
+<li><a href="StructureDefinition/holonmed-risk-assessment.json">StructureDefinition/holonmed-risk-assessment</a>: la propuesta de HolonMed (posterior bayesiano).</li>
+<li><a href="StructureDefinition/holonmed-applied-likelihood-ratio.json">StructureDefinition/holonmed-applied-likelihood-ratio</a>: LR aplicado a cada elemento de <code>basis</code> (D4).</li>
+</ul>
+<p>HolonMed no emite diagnósticos ni indicaciones terapéuticas. Sus salidas son propuestas que un profesional evalúa.</p>
+</body>
+</html>
