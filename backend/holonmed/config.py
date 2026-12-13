@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     fhir_expediente_url: str | None = None
     fhir_timeout: float = 15.0
 
+    # --- SMART on FHIR (docs/PROPUESTA-SMART-4d.md) -------------------
+    # Cliente público con PKCE (D4d-5): no hay secreto de cliente que guardar.
+    # Sin valor por defecto a propósito: si falta cualquiera de los dos, o la
+    # URL del expediente, no hay ruta al expediente ni sesión de revisión, y
+    # el sistema arranca igual (fallo cerrado).
+    smart_client_id: str | None = None
+    smart_redirect_uri: str | None = None
+    # Margen de reloj, en segundos, para `exp` e `iat` del id_token.
+    smart_margen_reloj: int = Field(default=120, ge=0, le=600)
+
     # --- Vocabulario --------------------------------------------------
     # El semilla es contenido propio y se carga solo. Cualquier otra
     # terminología se importa con scripts/importar_terminologia.py.

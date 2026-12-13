@@ -45,6 +45,10 @@ def _cmd_serve(args) -> int:
         host=args.host or settings.api_host,
         port=args.port or settings.api_port,
         reload=args.reload,
+        # Un solo proceso, siempre: la sesión de revisión SMART y su token
+        # viven en la memoria de este proceso (D4d-6). Con varios workers,
+        # una petición caería en otro proceso sin sesión.
+        workers=1,
     )
     return 0
 
