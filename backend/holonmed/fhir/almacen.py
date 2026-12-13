@@ -2,27 +2,46 @@
 
 Aquí viven las propuestas (RiskAssessment, Observation de Φ, Provenance,
 acciones en borrador) y la auditoría. Lo leen sólo HolonMed y quien revisa la
-propuesta; cualquier otra lectura se deniega y queda registrada. Cada
+propuesta, autenticado por el expediente (D4d-7) y para el paciente de su
+sesión (D4d-11); cualquier otra lectura se deniega y queda registrada. Cada
 escritura y cada lectura deja un `AuditEvent`, que también es append-only:
 la base rechaza UPDATE y DELETE con disparadores, no por convención.
+
+Ningún token pasa por aquí: el almacén recibe un `Revisor`, que no lo lleva.
 """
 
 import json
 import sqlite3
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NoReturn
 
 from . import sistemas as S
-from .modelos import AccesoDenegado, FalloCerrado, _nombre
+from .modelos import AccesoDenegado, FalloCerrado, Revisor, SinSesion
 from .recursos import Paquete, Recurso, ref, validar
 
-# El agente con el que HolonMed se identifica en la auditoría. Es el único
-# lector que no es una persona.
-HOLONMED = "HolonMed"
+
+class _Sistema:
+    """HolonMed como lector: un objeto, no un nombre.
+
+    Antes era la cadena 'HolonMed', y cualquiera que se presentara con ese
+    nombre pasaba sin control. Ahora es este único objeto, que ninguna ruta de
+    la API importa ni puede construir desde una petición.
+    """
+
+    __slots__ = ()
+    nombre = "HolonMed"
+
+    def __repr__(self) -> str:
+        return self.nombre
+
+
+HOLONMED = _Sistema()
+Lector = _Sistema | Revisor
+SIN_IDENTIDAD = "(sin identidad autenticada)"
 
 Accion = Literal["C", "R", "U", "D", "E"]
 
@@ -59,8 +78,15 @@ def _ahora() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _mismo(a: str, b: str) -> bool:
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+def _agente(quien: Lector | None) -> Recurso:
+    if quien is None:
+        return {"who": {"display": SIN_IDENTIDAD}, "name": SIN_IDENTIDAD}
+    if isinstance(quien, _Sistema):
+        return {"who": {"display": quien.nombre}, "name": quien.nombre}
+    return {
+        "who": {"reference": quien.fhir_user, "display": quien.nombre},
+        "name": quien.nombre,
+    }
 
 
 class AlmacenFHIR:
@@ -87,23 +113,27 @@ class AlmacenFHIR:
         self,
         cx: sqlite3.Connection,
         accion: Accion,
-        agente: str,
+        agente: Lector | None,
         entidades: list[str],
         *,
         exito: bool = True,
         motivo: str | None = None,
         propuesta_id: str | None = None,
         identificadores: list[str] | None = None,
+        tipo: tuple[str, str] = (S.TIPO_AUDITORIA, "rest"),
+        subtipo: str | None = None,
+        detalle: dict[str, str] | None = None,
     ) -> Recurso:
         evento: Recurso = {
             "resourceType": "AuditEvent",
             "id": str(uuid.uuid4()),
             "meta": {"tag": [{"system": S.CS_ETIQUETA, "code": S.ETIQUETA_AUDITORIA}]},
-            "type": {"system": S.TIPO_AUDITORIA, "code": "rest"},
+            "type": {"system": tipo[0], "code": tipo[1]},
             "subtype": [
                 {
                     "system": S.INTERACCION,
-                    "code": {"C": "create", "R": "read", "U": "update"}.get(
+                    "code": subtipo
+                    or {"C": "create", "R": "read", "U": "update"}.get(
                         accion, "operation"
                     ),
                 }
@@ -112,14 +142,8 @@ class AlmacenFHIR:
             "recorded": self._reloj(),
             # 0 = éxito, 4 = fallo menor (p. ej. acceso denegado).
             "outcome": "0" if exito else "4",
-            "agent": [
-                {
-                    "who": {"display": agente},
-                    "name": agente,
-                    "requestor": True,
-                }
-            ],
-            "source": {"observer": {"display": HOLONMED}},
+            "agent": [{**_agente(agente), "requestor": True}],
+            "source": {"observer": {"display": HOLONMED.nombre}},
         }
         if motivo:
             evento["outcomeDesc"] = motivo
@@ -128,6 +152,14 @@ class AlmacenFHIR:
             {"what": {"identifier": {"system": S.ID_ALMACEN, "value": i}}}
             for i in identificadores or []
         ]
+        if detalle:
+            # Datos de la autenticación, nunca un valor de token (sección 7).
+            ents.append(
+                {
+                    "what": {"display": "Autenticación SMART"},
+                    "detail": [{"type": k, "valueString": v} for k, v in detalle.items()],
+                }
+            )
         if ents:
             evento["entity"] = ents
         validar(evento)
@@ -157,11 +189,51 @@ class AlmacenFHIR:
     # --- Escritura ---------------------------------------------------------
 
     def guardar(
-        self, paquete: Paquete, *, paciente: str, revisor: str, regla: str
+        self,
+        paquete: Paquete,
+        *,
+        paciente: str,
+        regla: str,
+        revisor: Revisor | None,
     ) -> str:
-        """Guarda una propuesta entera, o nada. Devuelve su id."""
-        revisor = _nombre(revisor)
+        """Guarda una propuesta entera, o nada. Devuelve su id.
+
+        D4d-10: sin una persona autenticada no hay revisor, y sin revisor la
+        propuesta no se crea. El paciente de la propuesta debe ser, letra por
+        letra, el que el expediente puso en contexto en esa sesión: sin un
+        enlace declarado entre el id local y el del expediente, no se supone.
+        """
         with self._cx() as cx:
+            if not isinstance(revisor, Revisor):
+                motivo = (
+                    "Sin sesión SMART autenticada no hay revisor, y la propuesta "
+                    "no se crea (D4d-10)"
+                )
+                self._auditar(
+                    cx,
+                    "C",
+                    None,
+                    [],
+                    exito=False,
+                    motivo=motivo,
+                    identificadores=[paquete.propuesta_id],
+                )
+                raise SinSesion(motivo)
+            if paciente != revisor.paciente:
+                motivo = (
+                    "El paciente de la propuesta no es el que el expediente puso en "
+                    "contexto en esta sesión"
+                )
+                self._auditar(
+                    cx,
+                    "C",
+                    revisor,
+                    [],
+                    exito=False,
+                    motivo=motivo,
+                    identificadores=[paquete.propuesta_id],
+                )
+                raise FalloCerrado(motivo)
             if cx.execute(
                 "SELECT 1 FROM propuesta WHERE propuesta_id = ?", (paquete.propuesta_id,)
             ).fetchone():
@@ -183,7 +255,7 @@ class AlmacenFHIR:
                 (
                     paquete.propuesta_id,
                     paciente,
-                    revisor,
+                    revisor.fhir_user,
                     ref(paquete.riesgo),
                     regla,
                     self._reloj(),
@@ -201,7 +273,7 @@ class AlmacenFHIR:
     def registrar_en_expediente(
         self,
         propuesta_id: str,
-        aprobado_por: str,
+        revisor: Revisor | None,
         entidades: list[str],
         *,
         exito: bool,
@@ -212,7 +284,7 @@ class AlmacenFHIR:
             self._auditar(
                 cx,
                 "C",
-                aprobado_por,
+                revisor,
                 entidades,
                 exito=exito,
                 motivo=motivo,
@@ -220,41 +292,129 @@ class AlmacenFHIR:
                 identificadores=[propuesta_id],
             )
 
+    def registrar_lectura_expediente(
+        self,
+        revisor: Revisor | None,
+        referencia: str,
+        *,
+        exito: bool,
+        motivo: str | None = None,
+        propuesta_id: str | None = None,
+    ) -> None:
+        """Una lectura hecha en el expediente con el token de quien revisa.
+
+        La auditoría incluye lecturas (AGENTS.md), también las que no son del
+        almacén: la ficha del Practitioner y la Condition que se va a cambiar.
+        """
+        with self._cx() as cx:
+            self._auditar(
+                cx,
+                "R",
+                revisor,
+                [referencia],
+                exito=exito,
+                motivo=motivo,
+                propuesta_id=propuesta_id,
+            )
+
+    def registrar_autenticacion(
+        self,
+        *,
+        exito: bool,
+        revisor: Revisor | None = None,
+        motivo: str | None = None,
+        detalle: dict[str, str] | None = None,
+    ) -> None:
+        """Una autenticación SMART, lograda o denegada (sección 7).
+
+        `detalle` lleva fhirUser, emisor, client_id, scopes, paciente,
+        instantes: lo que describe la autenticación. Nunca un token.
+        """
+        with self._cx() as cx:
+            self._auditar(
+                cx,
+                "E",
+                revisor,
+                [],
+                exito=exito,
+                motivo=motivo,
+                tipo=(S.TIPO_DICOM, S.AUTENTICACION_USUARIO),
+                subtipo=None,
+                detalle=detalle,
+            )
+
+    def registrar_fallo(
+        self, motivo: str, *, revisor: Revisor | None = None, accion: Accion = "E"
+    ) -> None:
+        """Un alto de la sección 9 que no es ni lectura ni escritura concreta."""
+        with self._cx() as cx:
+            self._auditar(cx, accion, revisor, [], exito=False, motivo=motivo)
+
     # --- Lectura -----------------------------------------------------------
+
+    def _denegar(
+        self,
+        cx: sqlite3.Connection,
+        lector: object,
+        motivo: str,
+        que: Sequence[str],
+        propuesta_id: str | None,
+    ) -> NoReturn:
+        quien = lector if isinstance(lector, (_Sistema, Revisor)) else None
+        self._auditar(
+            cx,
+            "R",
+            quien,
+            list(que),
+            exito=False,
+            motivo=motivo,
+            propuesta_id=propuesta_id,
+        )
+        raise AccesoDenegado(motivo)
 
     def _autorizar(
         self,
         cx: sqlite3.Connection,
         propuesta_id: str | None,
-        lector: str,
+        lector: object,
         que: list[str],
     ) -> None:
-        lector = lector.strip()
-        if _mismo(lector, HOLONMED):
+        if lector is HOLONMED:
             return
-        revisor = None
+        if not isinstance(lector, Revisor):
+            self._denegar(
+                cx,
+                lector,
+                "Sólo HolonMed y quien revisa la propuesta, autenticado por el "
+                "expediente, leen el almacén",
+                que,
+                propuesta_id,
+            )
+        fila = None
         if propuesta_id is not None:
             fila = cx.execute(
-                "SELECT revisor FROM propuesta WHERE propuesta_id = ?", (propuesta_id,)
+                "SELECT revisor, paciente FROM propuesta WHERE propuesta_id = ?",
+                (propuesta_id,),
             ).fetchone()
-            revisor = fila["revisor"] if fila else None
-        if revisor is None or not lector or not _mismo(lector, revisor):
-            motivo = (
-                "Sólo HolonMed y quien revisa la propuesta leen el almacén; "
-                "mostrarlo a otra persona es publicar y exige aprobación nombrada"
-            )
-            self._auditar(
+        if fila is None or fila["revisor"] != lector.fhir_user:
+            self._denegar(
                 cx,
-                "R",
-                lector or "(sin nombre)",
+                lector,
+                "Sólo quien revisa la propuesta la lee; mostrarla a otra persona es "
+                "publicar y exige aprobación nombrada",
                 que,
-                exito=False,
-                motivo=motivo,
-                propuesta_id=propuesta_id,
+                propuesta_id,
             )
-            raise AccesoDenegado(motivo)
+        elif fila["paciente"] != lector.paciente:
+            self._denegar(
+                cx,
+                lector,
+                "La propuesta es de otro paciente que el de la sesión (D4d-11)",
+                que,
+                propuesta_id,
+            )
 
-    def leer(self, referencia: str, lector: str) -> Recurso:
+    def leer(self, referencia: str, lector: Lector) -> Recurso:
         """Un recurso por su referencia. Toda lectura queda auditada."""
         tipo, _, id_ = referencia.partition("/")
         with self._cx() as cx:
@@ -266,13 +426,13 @@ class AlmacenFHIR:
                 self._auditar(
                     cx,
                     "R",
-                    lector or "(sin nombre)",
+                    lector if isinstance(lector, (_Sistema, Revisor)) else None,
                     [referencia],
                     exito=False,
                     motivo="No existe en el almacén",
                 )
                 raise FalloCerrado(f"{referencia} no está en el almacén")
-            if tipo == "AuditEvent" and not _mismo(lector.strip(), HOLONMED):
+            if tipo == "AuditEvent":
                 self._autorizar(cx, None, lector, [referencia])
             self._autorizar(cx, fila["propuesta_id"], lector, [referencia])
             self._auditar(
@@ -281,7 +441,7 @@ class AlmacenFHIR:
             recurso: Recurso = json.loads(fila["json"])
             return recurso
 
-    def propuesta(self, propuesta_id: str, lector: str) -> dict[str, object]:
+    def propuesta(self, propuesta_id: str, lector: Lector) -> dict[str, object]:
         """La propuesta entera, con sus recursos, para quien la revisa."""
         with self._cx() as cx:
             meta = cx.execute(
@@ -291,7 +451,7 @@ class AlmacenFHIR:
                 self._auditar(
                     cx,
                     "R",
-                    lector or "(sin nombre)",
+                    lector if isinstance(lector, (_Sistema, Revisor)) else None,
                     [],
                     exito=False,
                     motivo="Propuesta inexistente",
@@ -316,10 +476,40 @@ class AlmacenFHIR:
                 "recursos": recursos,
             }
 
-    def auditoria(self, lector: str) -> list[Recurso]:
+    def propuestas(self, lector: Lector) -> list[dict[str, str]]:
+        """Las propuestas de quien revisa para el paciente de su sesión (D4d-11)."""
+        with self._cx() as cx:
+            if not isinstance(lector, Revisor):
+                self._denegar(
+                    cx,
+                    lector,
+                    "Listar propuestas exige una sesión autenticada",
+                    [],
+                    None,
+                )
+            filas = cx.execute(
+                "SELECT propuesta_id, paciente, regla, riesgo, creada FROM propuesta "
+                "WHERE revisor = ? AND paciente = ? ORDER BY creada, propuesta_id",
+                (lector.fhir_user, lector.paciente),
+            ).fetchall()
+            resultado = [dict(f) for f in filas]
+            self._auditar(
+                cx,
+                "R",
+                lector,
+                [],
+                motivo="Lista de propuestas del paciente en contexto",
+                identificadores=[f["propuesta_id"] for f in resultado],
+            )
+            return resultado
+
+    def auditoria(self, lector: Lector) -> list[Recurso]:
         """Los AuditEvent, en orden. Sólo HolonMed los lee, y también se audita."""
         with self._cx() as cx:
-            self._autorizar(cx, None, lector, [])
+            if lector is not HOLONMED:
+                self._denegar(
+                    cx, lector, "Sólo HolonMed lee la auditoría del almacén", [], None
+                )
             filas = cx.execute(
                 "SELECT json FROM recurso WHERE tipo = 'AuditEvent' ORDER BY seq"
             ).fetchall()

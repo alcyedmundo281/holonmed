@@ -21,6 +21,10 @@ class AccesoDenegado(FalloCerrado):
     """Alguien que no es HolonMed ni quien revisa quiso leer el almacén."""
 
 
+class SinSesion(FalloCerrado):
+    """No hay una persona autenticada por el expediente (D4d-10)."""
+
+
 TipoPropuesta = Literal["hallazgo", "hipotesis"]
 EstadoPropuesto = Literal["differential", "provisional", "confirmed", "refuted"]
 # Las reglas de la sección 3 de la propuesta, con nombre estable.
@@ -210,13 +214,15 @@ class Propuesta(_Estricto):
     evidencia: list[Evidencia] = Field(min_length=1)
     phi: Phi | None = None
     acciones: list[AccionPropuesta] = Field(default_factory=list)
-    revisor: str = Field(description="Quien revisa: el único lector humano del almacén")
+    revisor: str = Field(
+        description="fhirUser absoluto de quien revisa: el único lector humano del almacén"
+    )
     instante: str
     version_holonmed: str = __version__
     version_vocabulario: str = Field(min_length=1)
 
     _paciente = field_validator("paciente")(lambda v: _referencia(v, "Patient"))
-    _revisor = field_validator("revisor")(_nombre)
+    _revisor = field_validator("revisor")(_fhir_user)
     _instante = field_validator("instante")(_instante)
 
     @model_validator(mode="after")

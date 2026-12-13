@@ -7,7 +7,16 @@ competencia abductiva). Lo que el tic no dice, no se supone.
 
 from ..core.skills import Skill
 from ..models import EstadoDimension, Polaridad, ResultadoTic
-from .modelos import AccionPropuesta, Codigo, Evidencia, FalloCerrado, Phi, Propuesta
+from .modelos import (
+    AccionPropuesta,
+    Codigo,
+    Evidencia,
+    FalloCerrado,
+    Phi,
+    Propuesta,
+    Revisor,
+    SinSesion,
+)
 
 
 def _codigo_de_condicion(skill: Skill) -> Codigo:
@@ -29,7 +38,7 @@ def propuesta_desde_tic(
     tic: ResultadoTic,
     skill: Skill,
     *,
-    revisor: str,
+    revisor: Revisor | None,
     instante: str,
     version_vocabulario: str,
     referencias: dict[str, str] | None = None,
@@ -39,7 +48,23 @@ def propuesta_desde_tic(
     `referencias` mapea un término a la Observation del expediente que lo
     registra; los términos que no estén ahí salieron de la narrativa del tic y
     entran como texto libre.
+
+    `revisor` es quien está autenticado por el expediente al generar la
+    propuesta (D4d-10); sin él no hay propuesta. El paciente del tic debe ser
+    exactamente el que el expediente puso en contexto: mientras no exista un
+    enlace declarado entre el id local y el del expediente, otro id no se
+    traduce ni se supone.
     """
+    if not isinstance(revisor, Revisor):
+        raise SinSesion(
+            "Sin sesión SMART autenticada no hay revisor, y la propuesta no se crea"
+        )
+    paciente = f"Patient/{tic.paciente_id}"
+    if paciente != revisor.paciente:
+        raise FalloCerrado(
+            "El paciente del tic no es el que el expediente puso en contexto en "
+            "esta sesión"
+        )
     referencias = referencias or {}
     if tic.instrucciones_detectadas:
         raise FalloCerrado(
@@ -156,7 +181,7 @@ def propuesta_desde_tic(
         phi = Phi(valor=tic.acoplamiento.phi_legible)
 
     return Propuesta(
-        paciente=f"Patient/{tic.paciente_id}",
+        paciente=paciente,
         tipo="hipotesis",
         concepto=concepto,
         estado_propuesto=estado,  # type: ignore[arg-type]
@@ -168,7 +193,7 @@ def propuesta_desde_tic(
         evidencia=elementos,
         phi=phi,
         acciones=acciones,
-        revisor=revisor,
+        revisor=revisor.fhir_user,
         instante=instante,
         version_vocabulario=version_vocabulario,
     )

@@ -18,7 +18,7 @@ import httpx
 
 from . import sistemas as S
 from .almacen import AlmacenFHIR
-from .modelos import REGLAS_DE_TRANSICION, Aprobacion, FalloCerrado
+from .modelos import REGLAS_DE_TRANSICION, Aprobacion, FalloCerrado, Revisor
 from .recursos import Recurso, validar
 
 _FHIR_JSON = "application/fhir+json"
@@ -234,7 +234,7 @@ class EscritorExpediente:
             headers={"Accept": _FHIR_JSON, "Content-Type": _FHIR_JSON},
         )
 
-    def escribir(self, aprobacion: Aprobacion) -> list[str]:
+    def escribir(self, aprobacion: Aprobacion, revisor: Revisor) -> list[str]:
         """Escribe lo aprobado. Devuelve las ubicaciones que creó el servidor."""
         if self.url_base is None:
             raise FalloCerrado(
@@ -243,9 +243,7 @@ class EscritorExpediente:
             )
         # Quien aprueba lee la propuesta como cualquiera: si no es quien la
         # revisa, el almacén lo deniega y lo deja auditado.
-        propuesta = self.almacen.propuesta(
-            aprobacion.propuesta_id, aprobacion.aprobado_por
-        )
+        propuesta = self.almacen.propuesta(aprobacion.propuesta_id, revisor)
         try:
             with self._cliente() as cliente:
                 actual = None
@@ -280,7 +278,7 @@ class EscritorExpediente:
             motivo = str(exc) if isinstance(exc, FalloCerrado) else type(exc).__name__
             self.almacen.registrar_en_expediente(
                 aprobacion.propuesta_id,
-                aprobacion.aprobado_por,
+                revisor,
                 [],
                 exito=False,
                 motivo=motivo,
@@ -295,6 +293,6 @@ class EscritorExpediente:
             if len(partes) >= 2:
                 refs.append(f"{self.url_base}/{partes[-2]}/{partes[-1]}")
         self.almacen.registrar_en_expediente(
-            aprobacion.propuesta_id, aprobacion.aprobado_por, refs, exito=True
+            aprobacion.propuesta_id, revisor, refs, exito=True
         )
         return ubicaciones
