@@ -62,6 +62,16 @@ class Settings(BaseSettings):
     smart_redirect_uri: str | None = None
     # Margen de reloj, en segundos, para `exp` e `iat` del id_token.
     smart_margen_reloj: int = Field(default=120, ge=0, le=600)
+    # Cuántos procesos sirven la API. Lo fija uvicorn (WEB_CONCURRENCY); se lee
+    # aquí sólo para negarse: la sesión de revisión vive en la memoria de un
+    # proceso, y con más de uno las rutas SMART fallan cerradas.
+    procesos_api: int = Field(default=1, ge=1, validation_alias="WEB_CONCURRENCY")
+
+    @property
+    def smart_configurado(self) -> bool:
+        return bool(
+            self.fhir_expediente_url and self.smart_client_id and self.smart_redirect_uri
+        )
 
     # --- Vocabulario --------------------------------------------------
     # El semilla es contenido propio y se carga solo. Cualquier otra

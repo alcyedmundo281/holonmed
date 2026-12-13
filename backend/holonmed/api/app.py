@@ -1,6 +1,7 @@
 """Fábrica de la aplicación FastAPI."""
 
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -13,6 +14,7 @@ from ..core.estado_llm import diagnosticar_modelo
 from ..core.triaje import IndiceNoDisponible
 from .deps import AppContext
 from .routes import (
+    almacen,
     chat,
     clinical,
     confirmaciones,
@@ -22,6 +24,7 @@ from .routes import (
     graph,
     patients,
     recetas,
+    smart,
     tutorial,
 )
 
@@ -30,6 +33,32 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-8s %(name)s | %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+_PARAMETRO_SECRETO = re.compile(r"([?&](?:code|state)=)[^&\s]*")
+
+
+class OcultarCodigoSmart(logging.Filter):
+    """El registro de accesos no guarda el código de autorización ni el state.
+
+    uvicorn escribe la ruta con su query, y el retorno SMART trae ahí `code`
+    (regla 2 de AGENTS.md; sección 7 de PROPUESTA-SMART-4d.md).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _PARAMETRO_SECRETO.sub(r"\1[oculto]", a) if isinstance(a, str) else a
+                for a in record.args
+            )
+        if isinstance(record.msg, str):
+            record.msg = _PARAMETRO_SECRETO.sub(r"\1[oculto]", record.msg)
+        return True
+
+
+_FILTRO = OcultarCodigoSmart()
+for _nombre in ("uvicorn.access", "uvicorn.error", "httpx"):
+    if _FILTRO not in logging.getLogger(_nombre).filters:
+        logging.getLogger(_nombre).addFilter(_FILTRO)
 
 DESCRIPCION = """
 Sistema de apoyo a la decisión clínica con validación ontológica.
@@ -91,6 +120,9 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents.router)
     app.include_router(graph.router)
     app.include_router(facturacion.router)
+    # SMART on FHIR (fase 4d): fuera del alcance de /api/chat.
+    app.include_router(smart.router)
+    app.include_router(almacen.router)
     if settings.modo_demo:
         app.include_router(tutorial.router)
 
