@@ -29,7 +29,7 @@ El modelo de datos clínicos de HolonMed es **FHIR-nativo**. No hay capa interme
 | Acción del holón | `ServiceRequest`, `Communication` | Son propuestas que viven en el almacén de HolonMed (`intent` = proposal, `status` = draft); una persona aprobada decide si pasan al expediente. Mientras son propuesta no usan `reasonReference`: `ServiceRequest` lleva `reasonCode` = código de la hipótesis y `supportingInfo` → el `RiskAssessment` de la propuesta; `Communication` lleva `reasonCode` = código de la hipótesis y `about` → ese `RiskAssessment`. Cuando una persona aprobada escribe la `Condition` y la acción en el expediente, `reasonReference` → esa `Condition` (regla de Weed). Sin `MedicationRequest`: HolonMed no emite indicaciones terapéuticas. Sin `Procedure`: un procedimiento lo realiza y lo registra una persona |
 | Posterior bayesiano | `RiskAssessment` | `prediction.outcome` = código de la hipótesis propuesta (no referencia a una `Condition`), `prediction.probabilityDecimal`, `basis`, `method` |
 | Φ | `Observation` (código propio) | `focus` → `RiskAssessment` de la hipótesis, `derivedFrom` → evidencia, `valueQuantity` ∈ [−1, +1] |
-| Trazabilidad | `Provenance` (dos) | De la propuesta, en el almacén: `target`, `agent` = HolonMed + versión, `entity` (snapshot), `activity`. Del expediente: `agent` = la persona que aprueba, `entity` = la propuesta de HolonMed |
+| Trazabilidad | `Provenance` (dos) | De la propuesta, en el almacén: `target`, `agent` = HolonMed + versión, `entity` (snapshot), `activity`. Del expediente: `agent.who` = el `Practitioner` de quien aprueba, autenticado con SMART on FHIR (`fhirUser`), `entity` = la propuesta de HolonMed |
 
 LR y umbrales viven en el **vocabulario** de ethosemiotics (conocimiento), no en cada Observation (instancia). Para auditoría, el `RiskAssessment` lleva una extensión que lista el LR aplicado a cada elemento de `basis`.
 
@@ -44,9 +44,9 @@ Estas reglas codifican los principios clínicos ya fijados en HolonMed y respeta
 5. La evidencia no independiente no se suma. Una bandera roja débil no se admite: no entra como `Observation` de apoyo (parsimonia).
 6. **Fallo cerrado:** ante un dato ausente, un código que no resuelve o un perfil que no valida, el adaptador se detiene y explica por qué. No completa ni aproxima.
 
-Hay dos `Provenance`. El de cada propuesta queda en el almacén de HolonMed, con la regla aplicada. Cuando una persona aprobada escribe la `Condition` en el expediente, se crea allí un `Provenance` nuevo con su nombre como `agent` y una referencia a la propuesta de HolonMed como `entity`.
+Hay dos `Provenance`. El de cada propuesta queda en el almacén de HolonMed, con la regla aplicada. Cuando una persona aprobada escribe la `Condition` en el expediente, se crea allí un `Provenance` nuevo con su `Practitioner` (`fhirUser`) como `agent` y una referencia a la propuesta de HolonMed como `entity`.
 
-**Pendiente conocido: autenticación de quien aprueba.** Hoy el nombre de quien aprueba se declara, no se autentica. Queda fuera del alcance de la 4a y se resolverá con la autenticación de SMART on FHIR en la 4d.
+**Autenticación de quien aprueba:** con SMART on FHIR, según [PROPUESTA-SMART-4d.md](PROPUESTA-SMART-4d.md).
 
 ## 4. Φ en FHIR
 
@@ -105,14 +105,15 @@ Razones: (a) **Φ no modifica la probabilidad posterior**; si fuera una extensi�
 
 Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → RiskAssessment + Observation(Φ) + Provenance + acciones propuestas en draft (ServiceRequest y Communication) + AuditEvent`, con modelos validados (`fhir.resources`) y pruebas de ida y vuelta sobre el caso de Parkinson.
 
-Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declara, queda para la 4d con SMART on FHIR (sección 3).
+Fuera de alcance de la 4b: la autenticación de quien aprueba, que resuelve la 4d con SMART on FHIR ([PROPUESTA-SMART-4d.md](PROPUESTA-SMART-4d.md)).
 
 ## 9. Implementación (`backend/holonmed/fhir/`)
 
-- `modelos.py`: la `Propuesta` que acepta el adaptador, con la tabla regla → estado de la sección 3, y la `Aprobacion` nombrada. Ningún campo se completa por defecto.
+- `modelos.py`: la `Propuesta` que acepta el adaptador, con la tabla regla → estado de la sección 3; la `Aprobacion`, que dice qué se aprueba pero no quién; y el `Revisor`, la identidad autenticada sin token. `revisor` es el `fhirUser` absoluto de un `Practitioner`. Ningún campo se completa por defecto.
 - `recursos.py`: `Propuesta → RiskAssessment + Observation de Φ + Provenance + acciones en borrador`. Es puro (sin red, sin disco, sin reloj), con id deterministas, y valida cada recurso con `fhir.resources`. La evidencia sacada de texto libre se guarda como `Observation` `preliminary` con la etiqueta `texto-libre-no-confiable`; el texto de una acción que suene a orden al sistema la detiene.
-- `almacen.py`: el almacén propio, un SQLite aparte (`HOLONMED_FHIR_ALMACEN_PATH`). Append-only por disparadores. Cada escritura y cada lectura, también las denegadas, deja un `AuditEvent`. Lo leen HolonMed y quien revisa la propuesta; la auditoría, sólo HolonMed.
-- `expediente.py`: la única ruta al expediente. Exige una `Aprobacion` de quien revisa, escribe en una transacción la `Condition` (nueva o, para las reglas 3 y 4, la existente con `ifMatch`), las acciones que la aprobación nombra una por una con `reasonReference` → esa `Condition`, y un `Provenance` con la persona como `agent` y la propuesta como `entity` (por identificador, porque el expediente no resuelve el almacén). Sin `HOLONMED_FHIR_EXPEDIENTE_URL` no escribe nada.
+- `almacen.py`: el almacén propio, un SQLite aparte (`HOLONMED_FHIR_ALMACEN_PATH`). Append-only por disparadores. Cada escritura y cada lectura, también las denegadas, deja un `AuditEvent`. Lo leen HolonMed y quien revisa la propuesta, autenticado por el expediente y sólo para el paciente de su sesión; la auditoría, sólo HolonMed. Sin sesión autenticada no se crea ninguna propuesta.
+- `expediente.py`: la única ruta al expediente. Exige una `Aprobacion` y la sesión SMART de quien revisa, y escribe con el token de esa persona en una transacción la `Condition` (nueva o, para las reglas 3 y 4, la existente con `ifMatch`), las acciones que la aprobación nombra una por una con `reasonReference` → esa `Condition`, y un `Provenance` con su `Practitioner` como `agent.who` (también `Condition.recorder` y `asserter`) y la propuesta como `entity` (por identificador, porque el expediente no resuelve el almacén). Sin `HOLONMED_FHIR_EXPEDIENTE_URL` no escribe nada.
+- `smart.py` y `sesion.py`: las comprobaciones de SMART on FHIR, sin red, y la sesión de revisión en memoria (fase 4d).
 - `desde_tic.py`: `ResultadoTic → Propuesta`. Traduce lo que el núcleo ya decidió (veto, promoción, competencia) y no calcula umbrales propios. Un tic con instrucciones detectadas no propone nada.
 
 **Notas de la implementación.**
@@ -121,4 +122,4 @@ Fuera de alcance de la 4b: la autenticación de quien aprueba, que hoy se declar
 - Las URL de `sistemas.py` son las de `fhir/` (D2), y el `RiskAssessment` y la `Observation` de Φ declaran sus perfiles en `meta.profile`. Las salidas del caso de prueba validan contra esos perfiles con el validador de HL7 para R4 (4.0.1).
 - `fhir.resources` 8 trae R4B, no R4 (4.0.1). En los recursos que se usan aquí la estructura coincide; los valores de los códigos no los comprueba esa librería, y por eso los estados se fijan en el código.
 - La regla 4 por posterior bajo el umbral inferior no se deriva de un tic: el núcleo no declara ese umbral. Se puede proponer construyendo la `Propuesta` a mano.
-- Quien aprueba debe ser quien revisa, y su nombre es declarado. La autenticación sigue pendiente para la 4d.
+- Quien aprueba debe ser quien revisa, y los dos son el `Practitioner` autenticado por el expediente (4d).

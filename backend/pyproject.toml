@@ -28,6 +28,9 @@ dependencies = [
     "pyyaml>=6.0",
     # Validación estructural de los recursos FHIR del adaptador (holonmed/fhir).
     "fhir.resources>=8.0,<9",
+    # Verificación de la firma del id_token de SMART on FHIR (fase 4d). Con
+    # `crypto` admite RS256 y ES256; HolonMed rechaza `none` y HS*.
+    "PyJWT[crypto]>=2.8,<3",
     # Fuente canónica de la aritmética de Φ. Se fija a una etiqueta: subir
     # de versión es una decisión explícita, con la suite como testigo.
     "ethosemiotics @ git+https://github.com/alcyedmundo281/ethosemiotics@v0.1.0",

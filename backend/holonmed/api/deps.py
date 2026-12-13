@@ -7,6 +7,7 @@ los tests.
 
 import logging
 
+import httpx
 from fastapi import Request
 
 from ..config import Settings, get_settings
@@ -38,6 +39,8 @@ from ..facturacion import (
     Tarifario,
     TarifarioRepo,
 )
+from ..fhir.almacen import AlmacenFHIR
+from ..fhir.sesion import RegistroSesiones
 from ..llm import OllamaClient
 from ..models import (
     PropuestaCita,
@@ -111,6 +114,21 @@ class AppContext:
         self.propuestas_tic: Propuestas[PropuestaTic] = Propuestas()
         self.respuestas_libres: Propuestas[RespuestaLibre] = Propuestas()
         self.agenda = SchedulingService(self.citas)
+
+        # --- SMART on FHIR (fase 4d) ---
+        # Las sesiones de revisión y sus tokens viven sólo aquí, en memoria:
+        # un reinicio crea un registro vacío (D4d-6).
+        self.sesiones_smart = RegistroSesiones()
+        # Sólo las pruebas lo cambian, por un servidor de mentira.
+        self.fhir_transporte: httpx.BaseTransport | None = None
+        self._almacen_fhir: AlmacenFHIR | None = None
+
+    @property
+    def almacen_fhir(self) -> AlmacenFHIR:
+        """El almacén FHIR, abierto la primera vez que alguien lo usa."""
+        if self._almacen_fhir is None:
+            self._almacen_fhir = AlmacenFHIR(self.settings.fhir_almacen_path)
+        return self._almacen_fhir
 
     def _preparar_vocabulario(self) -> None:
         """Carga el vocabulario semilla si la base está vacía.

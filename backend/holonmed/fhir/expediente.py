@@ -1,16 +1,19 @@
 """La única ruta del almacén de HolonMed al expediente.
 
-Sólo se recorre con una `Aprobacion` nombrada de quien revisa la propuesta.
-Lo que se escribe lo firma esa persona: la `Condition` (nueva, o el cambio de
-estado de una existente), las acciones que nombró una por una y un
-`Provenance` con ella como `agent` y la propuesta de HolonMed como `entity`.
+Sólo se recorre con una `Aprobacion` de quien revisa la propuesta, autenticado
+por el servidor de autorización del expediente (SMART on FHIR, fase 4d), y con
+el token de esa persona: HolonMed no tiene credencial propia y nunca escribe
+solo. Lo que se escribe lo afirma esa persona: la `Condition` (nueva, con
+`recorder` y `asserter` = su `Practitioner`, o el cambio de estado de una
+existente), las acciones que nombró una por una y un `Provenance` con su
+`Practitioner` como `agent.who` y la propuesta de HolonMed como `entity`.
 
-Sin `HOLONMED_FHIR_EXPEDIENTE_URL` no hay expediente y no se escribe nada.
-La identidad de quien aprueba es declarada, no autenticada: queda para la 4d
-(SMART on FHIR), como dice la propuesta.
+Sin `HOLONMED_FHIR_EXPEDIENTE_URL`, sin sesión, con el token caducado o con
+scopes que no cubren la aprobación, no se escribe nada y queda auditado.
 """
 
 import copy
+import time
 import uuid
 from typing import Any
 
@@ -18,8 +21,16 @@ import httpx
 
 from . import sistemas as S
 from .almacen import AlmacenFHIR
-from .modelos import REGLAS_DE_TRANSICION, Aprobacion, FalloCerrado
+from .modelos import (
+    REGLAS_DE_TRANSICION,
+    Aprobacion,
+    FalloCerrado,
+    Revisor,
+    SinSesion,
+)
 from .recursos import Recurso, validar
+from .sesion import SesionRevision
+from .smart import base_normalizada, faltantes
 
 _FHIR_JSON = "application/fhir+json"
 
@@ -35,9 +46,28 @@ def _ext(recurso: Recurso, url: str) -> Any:
     return None
 
 
+def scopes_necesarios(propuesta: dict[str, Any], aprobacion: Aprobacion) -> set[str]:
+    """Lo que esta aprobación concreta va a leer y escribir (sección 4)."""
+    por_ref = _por_ref(list(propuesta["recursos"]))
+    necesarios = {"patient/Provenance.c"}
+    if aprobacion.condicion is not None:
+        necesarios |= {"patient/Condition.r", "patient/Condition.u"}
+    else:
+        necesarios.add("patient/Condition.c")
+    riesgo = por_ref.get(str(propuesta["riesgo"]), {})
+    if any(b.get("reference") in por_ref for b in riesgo.get("basis", [])):
+        necesarios.add("patient/Observation.c")
+    for ref_accion in aprobacion.acciones:
+        tipo = ref_accion.partition("/")[0]
+        if tipo in ("ServiceRequest", "Communication"):
+            necesarios.add(f"patient/{tipo}.c")
+    return necesarios
+
+
 def construir_transaccion(
     propuesta: dict[str, Any],
     aprobacion: Aprobacion,
+    revisor: Revisor,
     condicion_actual: Recurso | None = None,
 ) -> Recurso:
     """El Bundle `transaction` que se enviará al expediente. Puro.
@@ -48,6 +78,9 @@ def construir_transaccion(
     """
     if aprobacion.propuesta_id != propuesta["propuesta_id"]:
         raise FalloCerrado("La aprobación es de otra propuesta")
+    # Quien afirma es el Practitioner autenticado, por referencia al propio
+    # expediente; el nombre sale de su ficha, no de lo que escriba nadie.
+    profesional = {"reference": revisor.practitioner, "display": revisor.nombre}
     recursos: list[Recurso] = list(propuesta["recursos"])
     por_ref = _por_ref(recursos)
     riesgo = por_ref.get(str(propuesta["riesgo"]))
@@ -138,7 +171,8 @@ def construir_transaccion(
             "code": outcome,
             "subject": {"reference": propuesta["paciente"]},
             "recordedDate": aprobacion.instante,
-            "recorder": {"display": aprobacion.aprobado_por},
+            "recorder": profesional,
+            "asserter": profesional,
             "evidence": evidencia,
         }
         entradas.append(
@@ -183,7 +217,7 @@ def construir_transaccion(
         "agent": [
             {
                 "type": {"coding": [{"system": S.PARTICIPACION, "code": "verifier"}]},
-                "who": {"display": aprobacion.aprobado_por},
+                "who": profesional,
             }
         ],
         "entity": [
@@ -225,40 +259,104 @@ class EscritorExpediente:
         self.timeout = timeout
         self._transporte = transporte
 
-    def _cliente(self) -> httpx.Client:
+    def _cliente(self, token: str) -> httpx.Client:
         assert self.url_base is not None
         return httpx.Client(
             base_url=self.url_base,
             timeout=self.timeout,
             transport=self._transporte,
-            headers={"Accept": _FHIR_JSON, "Content-Type": _FHIR_JSON},
+            headers={
+                "Accept": _FHIR_JSON,
+                "Content-Type": _FHIR_JSON,
+                "Authorization": f"Bearer {token}",
+            },
         )
 
-    def escribir(self, aprobacion: Aprobacion) -> list[str]:
+    def _alto(
+        self, aprobacion: Aprobacion, revisor: Revisor | None, motivo: str
+    ) -> FalloCerrado:
+        self.almacen.registrar_en_expediente(
+            aprobacion.propuesta_id, revisor, [], exito=False, motivo=motivo
+        )
+        return FalloCerrado(motivo)
+
+    def escribir(
+        self,
+        aprobacion: Aprobacion,
+        sesion: SesionRevision | None,
+        *,
+        ahora: float | None = None,
+    ) -> list[str]:
         """Escribe lo aprobado. Devuelve las ubicaciones que creó el servidor."""
+        ahora = time.time() if ahora is None else ahora
+        revisor = sesion.revisor if sesion is not None else None
         if self.url_base is None:
-            raise FalloCerrado(
+            raise self._alto(
+                aprobacion,
+                revisor,
                 "No hay expediente configurado (HOLONMED_FHIR_EXPEDIENTE_URL): "
-                "no se escribe nada"
+                "no se escribe nada",
+            )
+        if sesion is None or revisor is None:
+            motivo = "Sin sesión SMART autenticada no se aprueba nada"
+            self.almacen.registrar_en_expediente(
+                aprobacion.propuesta_id, None, [], exito=False, motivo=motivo
+            )
+            raise SinSesion(motivo)
+        if not sesion.vigente(ahora):
+            raise self._alto(
+                aprobacion,
+                revisor,
+                "El token de la sesión caducó o se descartó: vuelva a autenticarse",
+            )
+        if not revisor.fhir_user.startswith(base_normalizada(self.url_base) + "/"):
+            raise self._alto(
+                aprobacion, revisor, "La sesión es de otro expediente que el configurado"
             )
         # Quien aprueba lee la propuesta como cualquiera: si no es quien la
-        # revisa, el almacén lo deniega y lo deja auditado.
-        propuesta = self.almacen.propuesta(
-            aprobacion.propuesta_id, aprobacion.aprobado_por
-        )
+        # revisa, o es de otro paciente que el de la sesión, el almacén lo
+        # deniega y lo deja auditado.
+        propuesta = self.almacen.propuesta(aprobacion.propuesta_id, revisor)
+        if propuesta["paciente"] != revisor.paciente:
+            raise self._alto(
+                aprobacion,
+                revisor,
+                "El paciente del token no es el de la propuesta",
+            )
+        if propuesta["revisor"] != revisor.fhir_user:
+            raise self._alto(
+                aprobacion, revisor, "Quien aprueba no es quien revisa la propuesta"
+            )
+        falta = faltantes(sesion.scopes, scopes_necesarios(propuesta, aprobacion))
+        if falta:
+            raise self._alto(
+                aprobacion,
+                revisor,
+                f"Los scopes concedidos no cubren esta aprobación; falta: {', '.join(falta)}",
+            )
         try:
-            with self._cliente() as cliente:
+            with self._cliente(sesion.token(ahora)) as cliente:
                 actual = None
                 if aprobacion.condicion is not None:
                     r = cliente.get(f"/{aprobacion.condicion}")
-                    if r.status_code != 200:
+                    ok = r.status_code == 200
+                    self.almacen.registrar_lectura_expediente(
+                        revisor,
+                        f"{self.url_base}/{aprobacion.condicion}",
+                        exito=ok,
+                        motivo=None if ok else f"HTTP {r.status_code}",
+                        propuesta_id=aprobacion.propuesta_id,
+                    )
+                    self._rechazado(sesion, r)
+                    if not ok:
                         raise FalloCerrado(
                             f"El expediente no devolvió {aprobacion.condicion} "
                             f"(HTTP {r.status_code})"
                         )
                     actual = r.json()
-                paquete = construir_transaccion(propuesta, aprobacion, actual)
+                paquete = construir_transaccion(propuesta, aprobacion, revisor, actual)
                 respuesta = cliente.post("/", json=paquete)
+                self._rechazado(sesion, respuesta)
                 if respuesta.status_code != 200:
                     raise FalloCerrado(
                         f"El expediente rechazó la transacción (HTTP {respuesta.status_code})"
@@ -277,13 +375,10 @@ class EscritorExpediente:
                 ):
                     raise FalloCerrado("El expediente no confirmó todas las entradas")
         except (FalloCerrado, httpx.HTTPError, ValueError) as exc:
+            # Nunca el texto de una excepción ajena: podría llevar lo que no debe.
             motivo = str(exc) if isinstance(exc, FalloCerrado) else type(exc).__name__
             self.almacen.registrar_en_expediente(
-                aprobacion.propuesta_id,
-                aprobacion.aprobado_por,
-                [],
-                exito=False,
-                motivo=motivo,
+                aprobacion.propuesta_id, revisor, [], exito=False, motivo=motivo
             )
             if isinstance(exc, FalloCerrado):
                 raise
@@ -295,6 +390,16 @@ class EscritorExpediente:
             if len(partes) >= 2:
                 refs.append(f"{self.url_base}/{partes[-2]}/{partes[-1]}")
         self.almacen.registrar_en_expediente(
-            aprobacion.propuesta_id, aprobacion.aprobado_por, refs, exito=True
+            aprobacion.propuesta_id, revisor, refs, exito=True
         )
         return ubicaciones
+
+    @staticmethod
+    def _rechazado(sesion: SesionRevision, respuesta: httpx.Response) -> None:
+        """Un 401 o 403 descarta el token: no hay otra credencial con que reintentar."""
+        if respuesta.status_code in (401, 403):
+            sesion.descartar()
+            raise FalloCerrado(
+                f"El expediente rechazó el token (HTTP {respuesta.status_code}); "
+                "la sesión se cerró y no se reintenta"
+            )

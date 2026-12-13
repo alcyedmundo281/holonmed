@@ -32,6 +32,8 @@ pyyaml>=6.0
 # --- FHIR ---
 # Validación estructural de los recursos que escribe el adaptador.
 fhir.resources>=8.0,<9
+# Firma del id_token de SMART on FHIR (fase 4d): sólo llaves públicas.
+PyJWT[crypto]>=2.8,<3
 
 # --- Aritmética de Φ ---
 # Fuente canónica de la fórmula del acoplamiento. Fijada a una etiqueta,

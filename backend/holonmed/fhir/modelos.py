@@ -21,6 +21,10 @@ class AccesoDenegado(FalloCerrado):
     """Alguien que no es HolonMed ni quien revisa quiso leer el almacén."""
 
 
+class SinSesion(FalloCerrado):
+    """No hay una persona autenticada por el expediente (D4d-10)."""
+
+
 TipoPropuesta = Literal["hallazgo", "hipotesis"]
 EstadoPropuesto = Literal["differential", "provisional", "confirmed", "refuted"]
 # Las reglas de la sección 3 de la propuesta, con nombre estable.
@@ -67,18 +71,53 @@ def _referencia(valor: str, tipo: str | None = None) -> str:
     return valor
 
 
-def _nombre(valor: str) -> str:
-    nombre = valor.strip()
-    if not any(c.isalpha() for c in nombre):
-        raise ValueError("Hace falta el nombre de una persona")
-    if nombre.casefold() == "holonmed":
-        # Es el nombre del agente del sistema: una persona no puede usarlo.
-        raise ValueError("'HolonMed' no es el nombre de una persona")
-    return nombre
-
-
 class _Estricto(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+_PRACTITIONER_ABSOLUTO = re.compile(
+    r"^https?://[^\s?#]+/Practitioner/[A-Za-z0-9\-.]{1,64}$"
+)
+
+
+def _fhir_user(valor: str) -> str:
+    """El `fhirUser` de quien revisa: absoluto, para no confundir servidores.
+
+    Un `Practitioner/<id>` relativo dentro del almacén no dice de qué
+    expediente es; si cambiara `HOLONMED_FHIR_EXPEDIENTE_URL`, el mismo id
+    podría ser otra persona.
+    """
+    if not _PRACTITIONER_ABSOLUTO.match(valor):
+        raise ValueError(
+            "El revisor es el fhirUser absoluto de un Practitioner del expediente"
+        )
+    return valor
+
+
+class Revisor(_Estricto):
+    """Quien revisa, autenticado por el expediente (D4d-7). Sin token.
+
+    Lo construye la sesión de revisión a partir de una autenticación SMART
+    comprobada; ninguna petición del navegador lo fija. El token no viaja aquí:
+    el almacén nunca lo ve.
+    """
+
+    fhir_user: str
+    practitioner: str
+    nombre: str = Field(min_length=1)
+    paciente: str
+
+    _fhir_user = field_validator("fhir_user")(_fhir_user)
+    _practitioner = field_validator("practitioner")(
+        lambda v: _referencia(v, "Practitioner")
+    )
+    _paciente = field_validator("paciente")(lambda v: _referencia(v, "Patient"))
+
+    @model_validator(mode="after")
+    def _coherente(self) -> "Revisor":
+        if not self.fhir_user.endswith("/" + self.practitioner):
+            raise ValueError("fhir_user y practitioner no son la misma persona")
+        return self
 
 
 class Codigo(_Estricto):
@@ -165,13 +204,15 @@ class Propuesta(_Estricto):
     evidencia: list[Evidencia] = Field(min_length=1)
     phi: Phi | None = None
     acciones: list[AccionPropuesta] = Field(default_factory=list)
-    revisor: str = Field(description="Quien revisa: el único lector humano del almacén")
+    revisor: str = Field(
+        description="fhirUser absoluto de quien revisa: el único lector humano del almacén"
+    )
     instante: str
     version_holonmed: str = __version__
     version_vocabulario: str = Field(min_length=1)
 
     _paciente = field_validator("paciente")(lambda v: _referencia(v, "Patient"))
-    _revisor = field_validator("revisor")(_nombre)
+    _revisor = field_validator("revisor")(_fhir_user)
     _instante = field_validator("instante")(_instante)
 
     @model_validator(mode="after")
@@ -188,21 +229,21 @@ class Propuesta(_Estricto):
 
 
 class Aprobacion(_Estricto):
-    """La aprobación humana nombrada. Señala qué propuesta y quién; nada más.
+    """La aprobación humana. Señala qué propuesta y qué acciones; nada más.
 
-    Las acciones no viajan solas con la `Condition`: cada una que deba pasar al
-    expediente se nombra aquí por su id.
+    Quién aprueba no va aquí: lo dice la sesión SMART autenticada, que el
+    backend adjunta y que la petición del navegador no puede fijar (sección 6
+    de PROPUESTA-SMART-4d.md). Las acciones no viajan solas con la `Condition`:
+    cada una que deba pasar al expediente se nombra aquí por su id.
     """
 
     propuesta_id: str = Field(min_length=1)
-    aprobado_por: str
     instante: str
     acciones: list[str] = Field(default_factory=list)
     # Sólo para las reglas de transición: la Condition que ya está en el
     # expediente y cuyo estado se cambia.
     condicion: str | None = None
 
-    _aprobado_por = field_validator("aprobado_por")(_nombre)
     _instante = field_validator("instante")(_instante)
 
     @field_validator("condicion")
