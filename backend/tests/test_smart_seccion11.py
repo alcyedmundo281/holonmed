@@ -78,6 +78,28 @@ def test_ningun_token_queda_en_ningun_sitio(tmp_path, caplog):
     e.ctx.database.cerrar()
 
 
+def test_el_registro_de_httpx_oculta_code_aunque_la_url_sea_un_objeto():
+    import httpx
+
+    registro = logging.LogRecord(
+        "httpx",
+        logging.INFO,
+        __file__,
+        1,
+        'HTTP Request: %s %s "%s %d %s"',
+        (
+            "GET",
+            httpx.URL(f"http://localhost:8000/api/smart/retorno?code={CODIGO}&state=x"),
+            "HTTP/1.1",
+            200,
+            "OK",
+        ),
+        None,
+    )
+    OcultarCodigoSmart().filter(registro)
+    assert CODIGO not in registro.getMessage()
+
+
 def test_el_registro_de_accesos_oculta_code_y_state():
     registro = logging.LogRecord(
         "uvicorn.access",

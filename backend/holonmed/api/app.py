@@ -37,6 +37,15 @@ logger = logging.getLogger(__name__)
 _PARAMETRO_SECRETO = re.compile(r"([?&](?:code|state)=)[^&\s]*")
 
 
+def _ocultar(valor: object) -> object:
+    # httpx pasa la URL como objeto, no como texto: se mira su forma escrita.
+    if isinstance(valor, (int, float)) or valor is None:
+        return valor
+    texto = str(valor)
+    oculto = _PARAMETRO_SECRETO.sub(r"\1[oculto]", texto)
+    return valor if oculto == texto else oculto
+
+
 class OcultarCodigoSmart(logging.Filter):
     """El registro de accesos no guarda el código de autorización ni el state.
 
@@ -46,10 +55,7 @@ class OcultarCodigoSmart(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
-            record.args = tuple(
-                _PARAMETRO_SECRETO.sub(r"\1[oculto]", a) if isinstance(a, str) else a
-                for a in record.args
-            )
+            record.args = tuple(_ocultar(a) for a in record.args)
         if isinstance(record.msg, str):
             record.msg = _PARAMETRO_SECRETO.sub(r"\1[oculto]", record.msg)
         return True
