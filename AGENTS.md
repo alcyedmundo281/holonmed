@@ -108,7 +108,9 @@ Este apartado existe para que el contrato no mienta. Son requisitos vigentes, si
 - **La aprobación humana nombrada sólo cubre lo que se pide por chat.** `/api/chat` no escribe:
   receta, cita, alta de paciente y tic se proponen, y su ruta de confirmación exige el nombre de
   quien aprueba, que es declarado, no autenticado. Las rutas directas de cristalización, citas y
-  pacientes, y las de laboratorio, episodios, órdenes y cargos, siguen escribiendo sin ella.
+  pacientes, y las de laboratorio, episodios, órdenes y cargos, siguen escribiendo sin ella. La
+  ruta del almacén FHIR al expediente es la excepción: quien aprueba se autentica con SMART on
+  FHIR y se escribe con su token (`docs/PROPUESTA-SMART-4d.md`).
 
 Cerrarlos es trabajo pendiente. Mientras tanto, ningún cambio puede alejarlos más.
 
