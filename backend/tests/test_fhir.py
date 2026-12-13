@@ -31,6 +31,8 @@ from holonmed.fhir.modelos import (
     SinSesion,
 )
 from holonmed.fhir.recursos import construir, ref
+from holonmed.fhir.sesion import SesionRevision
+from holonmed.fhir.smart import SCOPES_PEDIDOS
 from holonmed.models import (
     Acoplamiento,
     ComponenteAcoplamiento,
@@ -448,13 +450,28 @@ def _escritor(almacen, servidor, url=URL):
     return EscritorExpediente(url, almacen, transporte=httpx.MockTransport(servidor))
 
 
+TODOS_LOS_SCOPES = frozenset(SCOPES_PEDIDOS)
+
+
+def _sesion(revisor=REVISORA, scopes=TODOS_LOS_SCOPES, expira=4_000_000_000.0):
+    return SesionRevision(
+        revisor=revisor,
+        iss="https://expediente.invalid/auth",
+        client_id="holonmed-prueba",
+        scopes=scopes,
+        autenticada=expira - 3600,
+        expira=expira,
+        token="TOKEN-SINTETICO-fhir",
+    )
+
+
 def test_sin_url_de_expediente_no_se_escribe_nada(almacen):
     pid = _guardar(almacen)
     servidor = Servidor()
     with pytest.raises(FalloCerrado, match="HOLONMED_FHIR_EXPEDIENTE_URL"):
         _escritor(almacen, servidor, url=None).escribir(
-            Aprobacion(propuesta_id=pid, aprobado_por="Dra. Sintética Uno", instante=T1),
-            REVISORA,
+            Aprobacion(propuesta_id=pid, instante=T1),
+            _sesion(),
         )
     assert servidor.peticiones == []
 
@@ -463,11 +480,10 @@ def test_la_configuracion_no_trae_expediente_por_defecto():
     assert Settings(_env_file=None).fhir_expediente_url is None
 
 
-def test_la_aprobacion_exige_un_nombre():
+def test_la_aprobacion_no_lleva_quien_aprueba():
+    """Quién aprueba lo pone la sesión; el navegador no puede fijarlo."""
     with pytest.raises(ValueError):
-        Aprobacion(propuesta_id="x", aprobado_por="", instante=T1)
-    with pytest.raises(ValueError):
-        Aprobacion(propuesta_id="x", aprobado_por="HolonMed", instante=T1)
+        Aprobacion(propuesta_id="x", aprobado_por="Dra. Sintética Uno", instante=T1)
 
 
 def test_quien_no_revisa_no_aprueba(almacen):
@@ -475,7 +491,7 @@ def test_quien_no_revisa_no_aprueba(almacen):
     servidor = Servidor()
     with pytest.raises(AccesoDenegado):
         _escritor(almacen, servidor).escribir(
-            Aprobacion(propuesta_id=pid, aprobado_por="Otra Persona", instante=T1), OTRA
+            Aprobacion(propuesta_id=pid, instante=T1), _sesion(OTRA)
         )
     assert servidor.peticiones == []
 
@@ -491,11 +507,10 @@ def test_con_aprobacion_se_escribe_la_condition_y_su_provenance(almacen):
     ubicaciones = _escritor(almacen, servidor).escribir(
         Aprobacion(
             propuesta_id=pid,
-            aprobado_por=REVISORA.nombre,
             instante=T1,
             acciones=[ref(acciones[0])],
         ),
-        REVISORA,
+        _sesion(),
     )
     assert ubicaciones
     entradas = [e["resource"] for e in servidor.bundle()["entry"]]
@@ -511,7 +526,13 @@ def test_con_aprobacion_se_escribe_la_condition_y_su_provenance(almacen):
     assert sr["reasonReference"][0]["reference"].startswith("urn:uuid:")
     assert "supportingInfo" not in sr and "reasonCode" not in sr
     prov = entradas[3]
-    assert prov["agent"][0]["who"] == {"display": REVISORA.nombre}
+    assert prov["agent"][0]["who"] == {
+        "reference": "Practitioner/pr-1",
+        "display": REVISORA.nombre,
+    }
+    assert cond["recorder"] == cond["asserter"] == prov["agent"][0]["who"]
+    posts = [r for r in servidor.peticiones if r.method == "POST"]
+    assert posts[0].headers["Authorization"] == "Bearer TOKEN-SINTETICO-fhir"
     assert prov["entity"][0]["what"]["identifier"]["system"] == S.ID_ALMACEN
     escritura = almacen.auditoria(HOLONMED)
     ultima_c = [e for e in escritura if e["action"] == "C"][-1]
@@ -528,11 +549,10 @@ def test_una_accion_que_no_es_de_la_propuesta_detiene_todo(almacen):
         _escritor(almacen, servidor).escribir(
             Aprobacion(
                 propuesta_id=pid,
-                aprobado_por=REVISORA.nombre,
                 instante=T1,
                 acciones=["ServiceRequest/otra"],
             ),
-            REVISORA,
+            _sesion(),
         )
     assert not [r for r in servidor.peticiones if r.method == "POST"]
     assert almacen.auditoria(HOLONMED)[-1]["outcome"] == "4"
@@ -542,8 +562,8 @@ def test_si_el_expediente_rechaza_se_detiene_y_se_audita(almacen):
     pid = _guardar(almacen)
     with pytest.raises(FalloCerrado, match="HTTP 500"):
         _escritor(almacen, Servidor(status=500)).escribir(
-            Aprobacion(propuesta_id=pid, aprobado_por=REVISORA.nombre, instante=T1),
-            REVISORA,
+            Aprobacion(propuesta_id=pid, instante=T1),
+            _sesion(),
         )
     fallo = almacen.auditoria(HOLONMED)[-1]
     assert fallo["outcome"] == "4" and "500" in fallo["outcomeDesc"]
@@ -572,11 +592,10 @@ def test_una_transicion_cambia_la_condition_existente_con_ifmatch(almacen):
     _escritor(almacen, servidor).escribir(
         Aprobacion(
             propuesta_id=pid,
-            aprobado_por=REVISORA.nombre,
             instante=T1,
             condicion="Condition/c-1",
         ),
-        REVISORA,
+        _sesion(),
     )
     entrada = next(
         e
@@ -598,8 +617,8 @@ def test_una_transicion_sin_condition_nombrada_no_se_escribe(almacen):
     )
     with pytest.raises(FalloCerrado, match="debe nombrarla"):
         _escritor(almacen, Servidor()).escribir(
-            Aprobacion(propuesta_id=pid, aprobado_por=REVISORA.nombre, instante=T1),
-            REVISORA,
+            Aprobacion(propuesta_id=pid, instante=T1),
+            _sesion(),
         )
 
 
@@ -618,12 +637,11 @@ def test_una_transicion_sobre_otra_condition_se_detiene(almacen, condicion, moti
     propuesta = almacen.propuesta(pid, REVISORA)
     aprobacion = Aprobacion(
         propuesta_id=pid,
-        aprobado_por=REVISORA.nombre,
         instante=T1,
         condicion="Condition/c-1",
     )
     with pytest.raises(FalloCerrado, match=motivo):
-        construir_transaccion(propuesta, aprobacion, condicion)
+        construir_transaccion(propuesta, aprobacion, REVISORA, condicion)
 
 
 # --- Desde un tic -----------------------------------------------------------
@@ -798,3 +816,148 @@ def test_un_tic_de_otro_paciente_que_el_del_token_no_se_traduce(skill):
             instante=T1,
             version_vocabulario="0.1.0",
         )
+
+
+# --- Escritura con la sesión SMART (sección 6) ------------------------------
+
+
+def _sin_posts(servidor):
+    return not [r for r in servidor.peticiones if r.method == "POST"]
+
+
+def _ultimo_fallo(almacen):
+    fallo = almacen.auditoria(HOLONMED)[-1]
+    assert fallo["outcome"] == "4"
+    return fallo["outcomeDesc"]
+
+
+def test_sin_sesion_no_se_aprueba(almacen):
+    pid = _guardar(almacen)
+    servidor = Servidor()
+    with pytest.raises(SinSesion):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), None
+        )
+    assert servidor.peticiones == []
+    assert "Sin sesión" in _ultimo_fallo(almacen)
+
+
+def test_con_el_token_caducado_no_se_aprueba(almacen):
+    pid = _guardar(almacen)
+    servidor = Servidor()
+    with pytest.raises(FalloCerrado, match="caducó"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), _sesion(expira=1000.0)
+        )
+    assert servidor.peticiones == []
+    assert "caducó" in _ultimo_fallo(almacen)
+
+
+def test_el_paciente_del_token_debe_ser_el_de_la_propuesta(almacen):
+    pid = _guardar(almacen)
+    servidor = Servidor()
+    with pytest.raises(AccesoDenegado, match="otro paciente"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), _sesion(OTRO_PACIENTE)
+        )
+    assert servidor.peticiones == []
+
+
+def test_una_sesion_de_otro_expediente_no_escribe(almacen):
+    pid = _guardar(almacen)
+    servidor = Servidor()
+    with pytest.raises(FalloCerrado, match="otro expediente"):
+        _escritor(almacen, servidor, url="https://otro.invalid/fhir").escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), _sesion()
+        )
+    assert servidor.peticiones == []
+
+
+@pytest.mark.parametrize(
+    ("quitar", "acciones", "transicion"),
+    [
+        ("patient/Condition.cru", [], False),
+        ("patient/Provenance.c", [], False),
+        ("patient/Observation.c", [], False),
+        ("patient/ServiceRequest.c", ["ServiceRequest"], False),
+        ("patient/Communication.c", ["Communication"], False),
+    ],
+)
+def test_sin_los_scopes_de_esta_aprobacion_no_se_envia_nada(
+    almacen, quitar, acciones, transicion
+):
+    pid = _guardar(almacen)
+    recursos = almacen.propuesta(pid, REVISORA)["recursos"]
+    refs = [ref(r) for r in recursos if r["resourceType"] in acciones]
+    servidor = Servidor()
+    with pytest.raises(FalloCerrado, match="scopes"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1, acciones=refs),
+            _sesion(scopes=TODOS_LOS_SCOPES - {quitar}),
+        )
+    assert servidor.peticiones == []
+    assert quitar.split(".")[0] in _ultimo_fallo(almacen)
+
+
+def test_una_transicion_exige_leer_y_actualizar_la_condition(almacen):
+    pid = _guardar(
+        almacen,
+        _propuesta(regla="cruce-umbral", estado_propuesto="confirmed", acciones=[]),
+    )
+    servidor = Servidor(condicion=_condicion_actual())
+    solo_crear = (TODOS_LOS_SCOPES - {"patient/Condition.cru"}) | {"patient/Condition.c"}
+    with pytest.raises(FalloCerrado, match="Condition"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1, condicion="Condition/c-1"),
+            _sesion(scopes=solo_crear),
+        )
+    assert servidor.peticiones == []
+
+
+def test_la_lectura_de_la_condition_en_el_expediente_queda_auditada(almacen):
+    pid = _guardar(
+        almacen,
+        _propuesta(regla="cruce-umbral", estado_propuesto="confirmed", acciones=[]),
+    )
+    _escritor(almacen, Servidor(condicion=_condicion_actual())).escribir(
+        Aprobacion(propuesta_id=pid, instante=T1, condicion="Condition/c-1"), _sesion()
+    )
+    lecturas = [
+        e
+        for e in almacen.auditoria(HOLONMED)
+        if e["action"] == "R"
+        and e.get("entity", [{}])[0].get("what", {}).get("reference")
+        == f"{URL}/Condition/c-1"
+    ]
+    assert lecturas and lecturas[0]["agent"][0]["who"]["reference"] == REVISORA.fhir_user
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_un_401_o_403_descarta_el_token_y_no_reintenta(almacen, status):
+    pid = _guardar(almacen)
+    servidor = Servidor(status=status)
+    sesion = _sesion()
+    with pytest.raises(FalloCerrado, match=f"HTTP {status}"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), sesion
+        )
+    assert len([r for r in servidor.peticiones if r.method == "POST"]) == 1
+    assert not sesion.vigente(0.0)
+    with pytest.raises(FalloCerrado, match="caducó o se descartó"):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), sesion
+        )
+    assert len([r for r in servidor.peticiones if r.method == "POST"]) == 1
+
+
+def test_el_token_no_queda_en_el_almacen(almacen):
+    pid = _guardar(almacen)
+    servidor = Servidor(status=403)
+    with pytest.raises(FalloCerrado):
+        _escritor(almacen, servidor).escribir(
+            Aprobacion(propuesta_id=pid, instante=T1), _sesion()
+        )
+    _escritor(almacen, Servidor()).escribir(
+        Aprobacion(propuesta_id=pid, instante=T1), _sesion()
+    )
+    assert b"TOKEN-SINTETICO" not in almacen.ruta.read_bytes()

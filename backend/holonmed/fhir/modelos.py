@@ -71,16 +71,6 @@ def _referencia(valor: str, tipo: str | None = None) -> str:
     return valor
 
 
-def _nombre(valor: str) -> str:
-    nombre = valor.strip()
-    if not any(c.isalpha() for c in nombre):
-        raise ValueError("Hace falta el nombre de una persona")
-    if nombre.casefold() == "holonmed":
-        # Es el nombre del agente del sistema: una persona no puede usarlo.
-        raise ValueError("'HolonMed' no es el nombre de una persona")
-    return nombre
-
-
 class _Estricto(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -239,21 +229,21 @@ class Propuesta(_Estricto):
 
 
 class Aprobacion(_Estricto):
-    """La aprobación humana nombrada. Señala qué propuesta y quién; nada más.
+    """La aprobación humana. Señala qué propuesta y qué acciones; nada más.
 
-    Las acciones no viajan solas con la `Condition`: cada una que deba pasar al
-    expediente se nombra aquí por su id.
+    Quién aprueba no va aquí: lo dice la sesión SMART autenticada, que el
+    backend adjunta y que la petición del navegador no puede fijar (sección 6
+    de PROPUESTA-SMART-4d.md). Las acciones no viajan solas con la `Condition`:
+    cada una que deba pasar al expediente se nombra aquí por su id.
     """
 
     propuesta_id: str = Field(min_length=1)
-    aprobado_por: str
     instante: str
     acciones: list[str] = Field(default_factory=list)
     # Sólo para las reglas de transición: la Condition que ya está en el
     # expediente y cuyo estado se cambia.
     condicion: str | None = None
 
-    _aprobado_por = field_validator("aprobado_por")(_nombre)
     _instante = field_validator("instante")(_instante)
 
     @field_validator("condicion")
