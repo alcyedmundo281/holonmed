@@ -81,6 +81,51 @@ class _Estricto(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+_PRACTITIONER_ABSOLUTO = re.compile(
+    r"^https?://[^\s?#]+/Practitioner/[A-Za-z0-9\-.]{1,64}$"
+)
+
+
+def _fhir_user(valor: str) -> str:
+    """El `fhirUser` de quien revisa: absoluto, para no confundir servidores.
+
+    Un `Practitioner/<id>` relativo dentro del almacén no dice de qué
+    expediente es; si cambiara `HOLONMED_FHIR_EXPEDIENTE_URL`, el mismo id
+    podría ser otra persona.
+    """
+    if not _PRACTITIONER_ABSOLUTO.match(valor):
+        raise ValueError(
+            "El revisor es el fhirUser absoluto de un Practitioner del expediente"
+        )
+    return valor
+
+
+class Revisor(_Estricto):
+    """Quien revisa, autenticado por el expediente (D4d-7). Sin token.
+
+    Lo construye la sesión de revisión a partir de una autenticación SMART
+    comprobada; ninguna petición del navegador lo fija. El token no viaja aquí:
+    el almacén nunca lo ve.
+    """
+
+    fhir_user: str
+    practitioner: str
+    nombre: str = Field(min_length=1)
+    paciente: str
+
+    _fhir_user = field_validator("fhir_user")(_fhir_user)
+    _practitioner = field_validator("practitioner")(
+        lambda v: _referencia(v, "Practitioner")
+    )
+    _paciente = field_validator("paciente")(lambda v: _referencia(v, "Patient"))
+
+    @model_validator(mode="after")
+    def _coherente(self) -> "Revisor":
+        if not self.fhir_user.endswith("/" + self.practitioner):
+            raise ValueError("fhir_user y practitioner no son la misma persona")
+        return self
+
+
 class Codigo(_Estricto):
     sistema: str = Field(min_length=1, description="'holonmed', 'snomed', … o su URI")
     codigo: str = Field(min_length=1)
