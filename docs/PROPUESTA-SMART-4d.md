@@ -1,6 +1,6 @@
 # Propuesta: autenticación de quien aprueba con SMART on FHIR (fase 4d)
 
-**Estado**: propuesta con sus once decisiones resueltas (D4d-1 a D4d-11, sección 10). Nada de esto está implementado. Cierra el pendiente conocido de la sección 3 de [PROPUESTA-FHIR.md](PROPUESTA-FHIR.md): hoy el nombre de quien aprueba se declara, no se autentica.
+**Estado**: propuesta con sus once decisiones resueltas (D4d-1 a D4d-11, sección 10). La 4d está implementada en el backend (PR #84); queda pendiente el botón del frontend «Aprobar con mi cuenta del expediente». Cierra el pendiente conocido de la sección 3 de [PROPUESTA-FHIR.md](PROPUESTA-FHIR.md): hoy el nombre de quien aprueba se declara, no se autentica.
 
 ---
 
