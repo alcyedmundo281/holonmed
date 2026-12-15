@@ -6,6 +6,7 @@ como conviene depurar un validador: entrada de texto, salida legible.
     holonmed serve
     holonmed check
     holonmed tic "Paciente con amilasa 1200 y calcio 6.8"
+    holonmed importar-fhir censo.json --db holonmed.db
 
 `tic` imprime las tres lecturas y en el orden en que se leen: primero el
 criterio contado —porque un veto retira la hipótesis y entonces no hay nada
@@ -574,6 +575,24 @@ def main(argv=None) -> int:
         help="Comprueba que las bases declaradas se sostengan",
     )
 
+    p_fhir = sub.add_parser(
+        "importar-fhir",
+        help="Importa un Bundle FHIR de censo a la base local",
+    )
+    p_fhir.add_argument("bundle")
+    p_fhir.add_argument("--db", default=None, help="Ruta de la base SQLite")
+    p_fhir.add_argument("--almacen", default=None, help="Ruta del almacén FHIR")
+    p_fhir.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Valida y cuenta, sin escribir",
+    )
+    p_fhir.add_argument(
+        "--aprobado-por",
+        default=None,
+        help="Nombre declarado de quien aprueba la escritura",
+    )
+
     p_skill = sub.add_parser("skills", help="Inspecciona los protocolos")
     p_skill.add_argument("--nombre", default=None)
     p_skill.add_argument(
@@ -602,7 +621,28 @@ def main(argv=None) -> int:
         return _skills(args)
     if args.comando == "base":
         return _base(args)
+    if args.comando == "importar-fhir":
+        return _importar_fhir(args)
     return 1
+
+
+def _importar_fhir(args) -> int:
+    """Imprime sólo conteos. Un fallo no cita el contenido del bundle."""
+    from .fhir.importar import ImportacionRechazada, importar_archivo
+
+    try:
+        informe = importar_archivo(
+            args.bundle,
+            db=args.db,
+            almacen=args.almacen,
+            dry_run=args.dry_run,
+            aprobado_por=args.aprobado_por,
+        )
+    except ImportacionRechazada as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(" ".join(f"{clave}={valor}" for clave, valor in informe.items()))
+    return 0
 
 
 def _cuenta(args) -> int:

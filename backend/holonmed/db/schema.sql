@@ -116,6 +116,9 @@ CREATE INDEX IF NOT EXISTS idx_mapeo_destino ON mapeo(sistema_destino, codigo_de
 CREATE TABLE IF NOT EXISTS paciente (
     id           TEXT PRIMARY KEY,
     nombre       TEXT NOT NULL,
+    -- Seudónimo del censo (PA###). En un paciente importado `nombre` guarda
+    -- el mismo PA###: la columna es NOT NULL y el bundle no trae nombre.
+    pseudonimo   TEXT,
     edad         INTEGER,
     sexo         TEXT,
     telefono     TEXT,
@@ -126,6 +129,8 @@ CREATE TABLE IF NOT EXISTS paciente (
 );
 
 CREATE INDEX IF NOT EXISTS idx_paciente_nombre ON paciente(nombre);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_paciente_pseudonimo
+    ON paciente(pseudonimo) WHERE pseudonimo IS NOT NULL;
 
 -- Un tic es un ciclo completo de procesamiento.
 --
@@ -155,11 +160,15 @@ CREATE TABLE IF NOT EXISTS episodio (
     -- sólo la epicrisis: un episodio no se cierra por dejar de escribir.
     cerrado      TEXT,
     motivo       TEXT NOT NULL DEFAULT '',
-    alcance_base TEXT NOT NULL DEFAULT 'comprehensiva'
+    alcance_base TEXT NOT NULL DEFAULT 'comprehensiva',
+    -- Clave del censo, PA###-E#. NULL en los episodios abiertos aquí.
+    clave        TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_episodio_paciente
     ON episodio(paciente_id, abierto DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_episodio_clave
+    ON episodio(clave) WHERE clave IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS tic (
     id             INTEGER PRIMARY KEY,
@@ -294,6 +303,11 @@ CREATE TABLE IF NOT EXISTS infon (
     responde_a        TEXT,            -- la orden a la que responde
     valor             REAL,            -- valor numérico medido (Ciclo 11)
     unidad            TEXT,            -- unidad del valor medido
+    -- Fecha clínica (effective/onset). NULL si la hoja no la trae: no es el
+    -- instante de la importación y no se inventa. `timestamp` sigue siendo
+    -- NOT NULL.
+    fecha_clinica     TEXT,
+    valor_texto       TEXT,            -- valueString; no se convierte a número
     poblacion         TEXT,            -- estrato poblacional o analítico
     derivado_de       TEXT,            -- JSON: términos que lo satisfacen
     criterio          TEXT,            -- criterio de clasificación que lo produjo
@@ -355,11 +369,65 @@ CREATE TABLE IF NOT EXISTS orden (
     motivo       TEXT NOT NULL DEFAULT '',   -- por qué, cuando no lo pidió una persona
     detalle      TEXT,                        -- JSON: dosis, vía, frecuencia
     estado       TEXT NOT NULL DEFAULT 'pendiente',
-    referencias  TEXT                         -- JSON: ids en sistemas del centro
+    referencias  TEXT,                        -- JSON: ids en sistemas del centro
+    -- NULL en las órdenes locales. 'bitacora' en las importadas del censo:
+    -- no son una firma de este sistema.
+    origen       TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_orden_paciente ON orden(paciente_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_orden_estado ON orden(paciente_id, estado);
+
+-- Cama y área de un episodio importado del censo. No viven en `episodio`:
+-- esa tabla es el contenedor de Weed y no tiene columnas de ubicación.
+-- Una fila por episodio; reimportar actualiza la misma.
+CREATE TABLE IF NOT EXISTS censo_ubicacion (
+    episodio_id INTEGER PRIMARY KEY REFERENCES episodio(id) ON DELETE CASCADE,
+    tic_id      INTEGER NOT NULL REFERENCES tic(id) ON DELETE CASCADE,
+    clase       TEXT NOT NULL,   -- IMP | EMER
+    estado      TEXT NOT NULL,   -- Encounter.status, tal cual
+    cama        TEXT,
+    area        TEXT
+);
+
+-- Alertas del censo (Flag). No son un veredicto del validador.
+CREATE TABLE IF NOT EXISTS alerta_paciente (
+    id          INTEGER PRIMARY KEY,
+    paciente_id TEXT NOT NULL REFERENCES paciente(id) ON DELETE CASCADE,
+    codigo      TEXT,
+    sistema     TEXT,
+    texto       TEXT NOT NULL,
+    estado      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerta_paciente ON alerta_paciente(paciente_id);
+
+-- Provenance del bundle. `agente` y `objetivos` son lo que el recurso
+-- declara (display o id), no un nombre reconstruido.
+CREATE TABLE IF NOT EXISTS procedencia_fhir (
+    id          INTEGER PRIMARY KEY,
+    paciente_id TEXT REFERENCES paciente(id) ON DELETE CASCADE,
+    registrado  TEXT NOT NULL,
+    actividad   TEXT,
+    agente      TEXT NOT NULL,
+    objetivos   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_procedencia_paciente
+    ON procedencia_fhir(paciente_id);
+
+-- fhir id -> fila local. La reimportación actualiza esa fila; no inserta otra.
+CREATE TABLE IF NOT EXISTS fhir_mapeo (
+    fhir_id      TEXT PRIMARY KEY,
+    tipo_recurso TEXT NOT NULL,
+    tabla        TEXT NOT NULL,
+    fila_id      TEXT NOT NULL,
+    huella       TEXT NOT NULL,
+    actualizado  TEXT,
+    importado    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_fhir_mapeo_tabla ON fhir_mapeo(tabla, fila_id);
 
 -- Lo que un actor hizo. `orden_id` nulo mientras no se concilie, o si
 -- nunca hubo orden — que es un incidente, no un hueco.

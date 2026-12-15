@@ -9,6 +9,8 @@ Tres piezas, separadas a propósito:
   y cada lectura, también las denegadas.
 * `expediente` es la única ruta hacia el expediente, y sólo se recorre con una
   `Aprobacion` nombrada. Sin URL configurada no escribe nada.
+* `importar` lee un Bundle `collection` de censo y lo escribe en la base
+  local, sin el pipeline. No es la ruta al expediente.
 
 Cualquier dato ausente, código que no resuelve o recurso que no valida
 detiene el adaptador con `FalloCerrado`, que dice por qué.

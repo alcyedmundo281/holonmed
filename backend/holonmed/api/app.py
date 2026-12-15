@@ -22,6 +22,7 @@ from .routes import (
     episodios,
     facturacion,
     graph,
+    importar_fhir,
     patients,
     recetas,
     smart,
@@ -129,6 +130,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     # SMART on FHIR (fase 4d): fuera del alcance de /api/chat.
     app.include_router(smart.router)
     app.include_router(almacen.router)
+    app.include_router(importar_fhir.router)
     if settings.modo_demo:
         app.include_router(tutorial.router)
 

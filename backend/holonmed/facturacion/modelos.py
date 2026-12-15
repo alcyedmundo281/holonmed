@@ -81,12 +81,17 @@ class Solicitante(str, Enum):
       probabilidad. Pide para separar hipótesis.
     * `PROMOCION` — la pieza que falta de la tupla. Pide para poder
       promover un problema a diagnóstico, no para saber más.
+
+    La bitácora no es una de esas fuentes: es un censo externo. `BITACORA`
+    marca la orden importada, y `prescriptor` queda vacío porque el bundle
+    no trae la firma.
     """
 
     MEDICO = "medico"
     ACOPLAMIENTO = "acoplamiento"
     BAYES = "bayes"
     PROMOCION = "promocion"
+    BITACORA = "bitacora"
 
 
 class Orden(BaseModel):
