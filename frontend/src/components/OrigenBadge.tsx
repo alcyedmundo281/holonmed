@@ -1,4 +1,14 @@
-import { Beaker, FlaskConical, HeartPulse, Pill, Scan, Stethoscope, User, Cpu } from 'lucide-react';
+import {
+  Beaker,
+  ClipboardList,
+  Cpu,
+  FlaskConical,
+  HeartPulse,
+  Pill,
+  Scan,
+  Stethoscope,
+  User,
+} from 'lucide-react';
 import type { OrigenTic } from '../lib/types';
 
 /**
@@ -49,6 +59,11 @@ const ESTILOS: Record<OrigenTic, { etiqueta: string; clase: string; Icono: typeo
     clase: 'bg-cyan-50 text-cyan-700 border-cyan-200',
     Icono: Cpu,
   },
+  bitacora: {
+    etiqueta: 'Bitácora',
+    clase: 'bg-stone-50 text-stone-700 border-stone-300',
+    Icono: ClipboardList,
+  },
   otro: {
     etiqueta: 'Otro',
     clase: 'bg-slate-50 text-slate-600 border-slate-200',
@@ -86,6 +101,7 @@ export const ORIGENES: OrigenTic[] = [
   'farmacia',
   'enfermeria',
   'imagen',
+  'bitacora',
 ];
 
 export function etiquetaOrigen(origen: OrigenTic): string {
