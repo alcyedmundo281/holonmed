@@ -103,6 +103,21 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  bundle-sintetico:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # El JSON de 4.7 MB no se versiona: el generador es determinista y esta
+      # comprobación no levanta HAPI. Exige el sha256 del archivo revisado,
+      # 3572 entradas, referencias resueltas y anteriores, y PUT en cada request.
+      - name: El Bundle sintético de carga se sostiene
+        run: python despliegue/hapi/fixtures/comprobar_bundle.py
+
   secretos:
     runs-on: ubuntu-24.04
     steps:
