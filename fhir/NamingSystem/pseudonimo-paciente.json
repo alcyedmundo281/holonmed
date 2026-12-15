@@ -1,0 +1,20 @@
+{
+  "resourceType": "NamingSystem",
+  "id": "pseudonimo-paciente",
+  "language": "es",
+  "name": "PseudonimoPaciente",
+  "status": "draft",
+  "kind": "identifier",
+  "date": "2026-12-15",
+  "publisher": "PowerSemiotics",
+  "responsible": "Bitácora de guardia",
+  "description": "Pseudónimo de paciente que asigna la bitácora de guardia al exportar a FHIR: PA seguido de al menos tres dígitos (^PA\\d{3,}$). Un pseudónimo asignado no se reasigna a otro paciente. La tabla que lo une con la identidad real no sale del equipo donde se genera.",
+  "usage": "Único identificador permitido en Patient dentro del servidor de trabajo seudonimizado.",
+  "uniqueId": [
+    {
+      "type": "uri",
+      "value": "https://powersemiotics.com/fhir/holonmed/NamingSystem/pseudonimo-paciente",
+      "preferred": true
+    }
+  ]
+}
