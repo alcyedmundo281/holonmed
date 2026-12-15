@@ -152,9 +152,15 @@ def _parse_fecha(valor: object, *, exigir_zona: bool) -> datetime:
     return instante
 
 
-def _huella(recurso: dict[str, Any]) -> str:
-    canon = json.dumps(recurso, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+def _huella_de(canonico: Any) -> str:
+    canon = json.dumps(
+        canonico, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def _huella(recurso: dict[str, Any]) -> str:
+    return _huella_de(recurso)
 
 
 def _last_updated(recurso: dict[str, Any]) -> str | None:
@@ -170,6 +176,39 @@ def _last_updated(recurso: dict[str, Any]) -> str | None:
     if not isinstance(valor, str):
         raise ImportacionRechazada("meta.lastUpdated no es una fecha.")
     return valor
+
+
+def _mas_reciente(recursos: list[dict[str, Any]]) -> str | None:
+    fechas = [fecha for recurso in recursos if (fecha := _last_updated(recurso))]
+    if not fechas:
+        return None
+    return max(fechas, key=lambda fecha: _parse_fecha(fecha, exigir_zona=True))
+
+
+def _recursos_de_ubicacion(
+    enc: dict[str, Any], indice: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """La Location de la cama y, si cuelga de otra, la del área.
+
+    Entran en la huella del Encounter: un cambio de nombre que no toca el
+    Encounter igual tiene que actualizar `censo_ubicacion`.
+    """
+    locs = enc.get("location") or []
+    if not isinstance(locs, list) or len(locs) != 1 or not isinstance(locs[0], dict):
+        return []
+    ref = locs[0].get("location")
+    if not isinstance(ref, dict) or not isinstance(ref.get("reference"), str):
+        return []
+    loc = indice.get(ref["reference"])
+    if loc is None:
+        return []
+    deps = [loc]
+    parte = loc.get("partOf")
+    if isinstance(parte, dict) and isinstance(parte.get("reference"), str):
+        padre = indice.get(parte["reference"])
+        if padre is not None:
+            deps.append(padre)
+    return deps
 
 
 @dataclass(frozen=True)
@@ -296,6 +335,7 @@ class Informe:
     alertas: int = 0
     procedencias: int = 0
     edades: int = 0
+    auditoria_pendiente: int = 0
 
     def sumar(self, accion: str) -> None:
         if accion == "creado":
@@ -320,6 +360,7 @@ class Informe:
             "alertas": self.alertas,
             "procedencias": self.procedencias,
             "edades": self.edades,
+            "auditoria_pendiente": self.auditoria_pendiente,
         }
 
 
@@ -954,6 +995,13 @@ def _preparar(datos: dict[str, Any], ahora: str) -> _Plan:
             continue
         pseudo = _paciente_de(recurso, indice)
         if tipo == "Encounter":
+            deps = [recurso, *_recursos_de_ubicacion(recurso, indice)]
+            rec = _Rec(
+                str(recurso["id"]),
+                "Encounter",
+                _huella_de(deps),
+                _mas_reciente(deps),
+            )
             clave = _clave_encuentro(recurso, pseudo)
             if clave in vistos_clave:
                 raise ImportacionRechazada("Hay dos Encounter con la misma clave.")
@@ -1266,10 +1314,8 @@ def _decidir(cx: sqlite3.Connection, rec: _Rec, tabla: str) -> tuple[str, str | 
             raise ImportacionRechazada(
                 "Un recurso del Bundle es anterior al ya importado; no se reescribe."
             )
-        if entrante == anterior:
-            raise ImportacionRechazada(
-                "Un recurso trae la misma fecha y otro contenido; no se decide cuál vale."
-            )
+        # La misma marca con otro contenido se aplica: una Location puede
+        # cambiar de nombre sin que el Encounter traiga un instante posterior.
     return "actualizado", str(fila["fila_id"])
 
 
@@ -1755,7 +1801,8 @@ def _aplicar_procedencia(
 def _reconstruir_antecedentes(cx: sqlite3.Connection, paciente_id: str) -> None:
     filas = cx.execute(
         """SELECT termino FROM infon
-            WHERE paciente_id = ? AND criterio = 'antecedente' AND estado != 'RUIDO'
+            WHERE paciente_id = ? AND criterio = 'antecedente'
+              AND estado != 'RUIDO' AND polaridad = 'presente'
             ORDER BY id""",
         (paciente_id,),
     ).fetchall()
@@ -1763,17 +1810,100 @@ def _reconstruir_antecedentes(cx: sqlite3.Connection, paciente_id: str) -> None:
     cx.execute("UPDATE paciente SET antecedentes = ? WHERE id = ?", (texto, paciente_id))
 
 
+def _encolar_en(
+    cx: sqlite3.Connection,
+    *,
+    exito: bool,
+    conteos: dict[str, int],
+    motivo: str | None,
+    aprobado_por: str | None,
+    ahora: str,
+) -> None:
+    cx.execute(
+        """INSERT INTO auditoria_importacion
+               (exito, conteos, motivo, aprobado_por, creada)
+           VALUES (?, ?, ?, ?, ?)""",
+        (
+            int(exito),
+            json.dumps(conteos, sort_keys=True),
+            motivo,
+            aprobado_por,
+            ahora,
+        ),
+    )
+
+
+def _entregar(cx: sqlite3.Connection, almacen: AlmacenFHIR | None) -> int:
+    """Copia al almacén FHIR lo que sigue pendiente. No deshace lo clínico.
+
+    Si el almacén no acepta una fila, se queda con `entregada` NULL y la
+    siguiente importación vuelve a intentar. Un AuditEvent repetido, si el
+    proceso muere entre la entrega y la marca, es preferible a uno perdido.
+    """
+    filas = cx.execute(
+        "SELECT * FROM auditoria_importacion WHERE entregada IS NULL ORDER BY id"
+    ).fetchall()
+    if almacen is None:
+        return len(filas)
+    pendientes = 0
+    for fila in filas:
+        try:
+            conteos = json.loads(fila["conteos"])
+            if not isinstance(conteos, dict):
+                raise TypeError
+            almacen.registrar_importacion(
+                exito=bool(fila["exito"]),
+                conteos={str(clave): int(valor) for clave, valor in conteos.items()},
+                motivo=fila["motivo"],
+                aprobado_por=fila["aprobado_por"],
+            )
+        except (OSError, sqlite3.Error, FalloCerrado, TypeError, ValueError):
+            pendientes += 1
+            continue
+        cx.execute(
+            "UPDATE auditoria_importacion SET entregada = ? WHERE id = ?",
+            (_ahora(), fila["id"]),
+        )
+        cx.commit()
+    return pendientes
+
+
 def _auditar_fallo(
+    db: Database,
     almacen: AlmacenFHIR | None,
     exc: ImportacionRechazada,
     aprobado_por: str | None,
     dry_run: bool,
 ) -> None:
-    if dry_run or almacen is None:
+    """Deja el rechazo en la cola local y, si puede, en el almacén FHIR.
+
+    No hay datos clínicos que deshacer: esto corre cuando la importación no
+    se escribió, o después de revertirla.
+    """
+    if dry_run or almacen is None or not db.disponible:
         return
-    almacen.registrar_importacion(
-        exito=False, conteos={}, motivo=str(exc), aprobado_por=aprobado_por
-    )
+    try:
+        with db._escritura:
+            cx = db.conexion()
+            if cx.in_transaction:
+                return
+            cx.execute("BEGIN IMMEDIATE")
+            try:
+                _encolar_en(
+                    cx,
+                    exito=False,
+                    conteos={},
+                    motivo=str(exc),
+                    aprobado_por=aprobado_por,
+                    ahora=_ahora(),
+                )
+                cx.commit()
+            except sqlite3.Error:
+                cx.rollback()
+                return
+            _entregar(cx, almacen)
+    except sqlite3.Error:
+        return
 
 
 def importar(
@@ -1787,24 +1917,35 @@ def importar(
 ) -> Informe:
     """Valida el bundle y lo escribe, o no escribe nada.
 
-    ``dry_run`` recorre la misma validación y deshace la transacción. Sin
-    almacén FHIR no hay auditoría, y sin auditoría no se escribe.
+    ``dry_run`` recorre la misma validación y deshace la transacción. Una
+    escritura exige el nombre de quien aprueba y un almacén FHIR. El
+    AuditEvent se encola en la misma transacción que los datos; si el
+    almacén no lo acepta, la fila queda pendiente y la importación no se
+    anuncia como fallida.
     """
+    if not dry_run and aprobado_por is None:
+        fallo = ImportacionRechazada("La importación exige el nombre de quien aprueba.")
+        if db.disponible and almacen is not None:
+            _auditar_fallo(db, almacen, fallo, None, dry_run=False)
+        raise fallo
     if aprobado_por is not None:
         aprobado_por = validar_nombre(aprobado_por)
     if not dry_run and almacen is None:
         raise ImportacionRechazada(
             "No hay almacén FHIR para auditar la importación; no se escribe."
         )
+    if not dry_run and db.disponible and almacen is not None:
+        with db._escritura:
+            _entregar(db.conexion(), almacen)
     ahora = (reloj or _ahora)()
     try:
         plan = _preparar(datos, ahora)
     except ImportacionRechazada as exc:
-        _auditar_fallo(almacen, exc, aprobado_por, dry_run)
+        _auditar_fallo(db, almacen, exc, aprobado_por, dry_run)
         raise
     if not db.disponible:
         fallo = ImportacionRechazada("La base local no está disponible.")
-        _auditar_fallo(almacen, fallo, aprobado_por, dry_run)
+        _auditar_fallo(db, almacen, fallo, aprobado_por, dry_run)
         raise fallo
 
     informe = Informe(dry_run=int(dry_run))
@@ -1823,28 +1964,27 @@ def importar(
                 if dry_run:
                     cx.rollback()
                 else:
+                    _encolar_en(
+                        cx,
+                        exito=True,
+                        conteos=informe.como_dict(),
+                        motivo=None,
+                        aprobado_por=aprobado_por,
+                        ahora=ahora,
+                    )
                     cx.commit()
+                    informe.auditoria_pendiente = _entregar(cx, almacen)
             except Exception:
                 if iniciada:
                     cx.rollback()
                 raise
     except ImportacionRechazada as exc:
-        _auditar_fallo(almacen, exc, aprobado_por, dry_run)
+        _auditar_fallo(db, almacen, exc, aprobado_por, dry_run)
         raise
     except sqlite3.Error as exc:
         fallo = ImportacionRechazada("No se pudo escribir la base local.")
-        _auditar_fallo(almacen, fallo, aprobado_por, dry_run)
+        _auditar_fallo(db, almacen, fallo, aprobado_por, dry_run)
         raise fallo from exc
-
-    if not dry_run and almacen is not None:
-        try:
-            almacen.registrar_importacion(
-                exito=True, conteos=informe.como_dict(), aprobado_por=aprobado_por
-            )
-        except (OSError, sqlite3.Error, FalloCerrado) as exc:
-            raise ImportacionRechazada(
-                "La importación quedó escrita y el AuditEvent no; revise el almacén FHIR."
-            ) from exc
     return informe
 
 

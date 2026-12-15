@@ -590,7 +590,7 @@ def main(argv=None) -> int:
     p_fhir.add_argument(
         "--aprobado-por",
         default=None,
-        help="Nombre declarado de quien aprueba la escritura",
+        help="Nombre declarado de quien aprueba. Obligatorio para escribir",
     )
 
     p_skill = sub.add_parser("skills", help="Inspecciona los protocolos")

@@ -429,6 +429,20 @@ CREATE TABLE IF NOT EXISTS fhir_mapeo (
 
 CREATE INDEX IF NOT EXISTS idx_fhir_mapeo_tabla ON fhir_mapeo(tabla, fila_id);
 
+-- La auditoría de una importación se encola en la misma transacción que los
+-- datos clínicos. `entregada` queda NULL hasta que el almacén FHIR acepta el
+-- AuditEvent. Si ese almacén no escribe, la fila sigue aquí: el dato no queda
+-- sin registro, y la siguiente importación vuelve a intentar entregarlo.
+CREATE TABLE IF NOT EXISTS auditoria_importacion (
+    id           INTEGER PRIMARY KEY,
+    exito        INTEGER NOT NULL,
+    conteos      TEXT NOT NULL,
+    motivo       TEXT,
+    aprobado_por TEXT,
+    creada       TEXT NOT NULL,
+    entregada    TEXT
+);
+
 -- Lo que un actor hizo. `orden_id` nulo mientras no se concilie, o si
 -- nunca hubo orden — que es un incidente, no un hueco.
 CREATE TABLE IF NOT EXISTS ejecucion (

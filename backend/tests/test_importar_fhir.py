@@ -352,7 +352,7 @@ def test_rechaza_patient_name_y_una_cedula(tmp_path):
         {"resourceType": "Patient", "id": _uid("p"), "name": [{"family": _PROHIBIDO}]}
     )
     with pytest.raises(ImportacionRechazada, match="name") as exc:
-        importar(nombrado, db=db, almacen=almacen)
+        importar(nombrado, db=db, almacen=almacen, aprobado_por="Revisor sintetico")
     assert _PROHIBIDO not in str(exc.value)
     assert _filas(db, "SELECT id FROM paciente") == []
 
@@ -364,7 +364,7 @@ def test_rechaza_patient_name_y_una_cedula(tmp_path):
         }
     )
     with pytest.raises(ImportacionRechazada, match="seudónimo") as exc_id:
-        importar(cedula, db=db, almacen=almacen)
+        importar(cedula, db=db, almacen=almacen, aprobado_por="Revisor sintetico")
     assert _CEDULA not in str(exc_id.value)
     assert _filas(db, "SELECT id FROM paciente") == []
     crudo = " ".join(
@@ -489,6 +489,7 @@ def test_una_base_anterior_recibe_las_columnas_del_censo(tmp_path):
         "fhir_mapeo",
         "alerta_paciente",
         "procedencia_fhir",
+        "auditoria_importacion",
     } <= tablas
 
 
@@ -498,3 +499,105 @@ def _columnas(db: Database, tabla: str) -> set[str]:
 
 def _minimo(recurso: dict) -> dict:
     return {"resourceType": "Bundle", "type": "collection", "entry": [_entrada(recurso)]}
+
+
+def test_sin_quien_aprueba_no_se_escribe(tmp_path, capsys):
+    db, almacen = _abrir(tmp_path)
+    with pytest.raises(ImportacionRechazada, match="aprueba"):
+        importar(bundle(encuentros=("E1",)), db=db, almacen=almacen)
+    assert _filas(db, "SELECT id FROM paciente") == []
+
+    ruta = tmp_path / "censo.json"
+    ruta.write_text(json.dumps(bundle(encuentros=("E1",))), encoding="utf-8")
+    codigo = main(
+        [
+            "importar-fhir",
+            str(ruta),
+            "--db",
+            str(tmp_path / "cli.db"),
+            "--almacen",
+            str(tmp_path / "cli-fhir.db"),
+        ]
+    )
+    assert codigo == 1 and "aprueba" in capsys.readouterr().err
+    cli = Database(tmp_path / "cli.db")
+    assert _filas(cli, "SELECT id FROM paciente") == []
+
+
+def test_si_el_almacen_no_escribe_el_dato_queda_y_la_auditoria_tambien(tmp_path):
+    class _NoEntrega(AlmacenFHIR):
+        def registrar_importacion(self, **_kwargs: object) -> None:
+            raise sqlite3.OperationalError("no se puede auditar")
+
+    db = Database(tmp_path / "h.db")
+    roto = _NoEntrega(tmp_path / "a.db")
+    informe = importar(
+        bundle(encuentros=("E1",)),
+        db=db,
+        almacen=roto,
+        aprobado_por="Revisor sintetico",
+    )
+    assert informe.auditoria_pendiente == 1
+    assert len(_filas(db, "SELECT id FROM paciente")) == 1
+    pendiente = _filas(db, "SELECT entregada FROM auditoria_importacion")
+    assert len(pendiente) == 1 and pendiente[0]["entregada"] is None
+
+    sano = AlmacenFHIR(roto.ruta)
+    otra = importar(
+        bundle(encuentros=("E1",)),
+        db=db,
+        almacen=sano,
+        aprobado_por="Revisor sintetico",
+    )
+    assert otra.auditoria_pendiente == 0
+    assert all(
+        fila["entregada"] is not None
+        for fila in _filas(db, "SELECT entregada FROM auditoria_importacion")
+    )
+    eventos = sqlite3.connect(sano.ruta).execute(
+        "SELECT json FROM recurso WHERE tipo = 'AuditEvent' AND json LIKE '%importar-fhir%'"
+    )
+    assert len(list(eventos)) >= 1
+
+
+def test_un_cambio_de_cama_actualiza_la_ubicacion(tmp_path):
+    datos = bundle(encuentros=("E1",), actualizado="2026-06-01T00:00:00+00:00")
+    db, _, _ = _importar(tmp_path, datos)
+    for entrada in datos["entry"]:
+        if entrada["resource"].get("name") == "Cama 12":
+            entrada["resource"]["name"] = "Cama 18"
+    _, _, informe = _importar(tmp_path, datos)
+    assert informe.actualizados >= 1 and informe.creados == 0
+    cama = _filas(
+        db,
+        """SELECT cama FROM censo_ubicacion u
+            JOIN episodio e ON e.id = u.episodio_id WHERE e.clave = 'PA001-E1'""",
+    )[0]
+    assert cama["cama"] == "Cama 18"
+    assert len(_filas(db, "SELECT id FROM episodio")) == 1
+
+
+def test_un_antecedente_ausente_no_entra_en_la_ficha(tmp_path):
+    datos = bundle(encuentros=())
+    datos["entry"].append(
+        _entrada(
+            {
+                "resourceType": "Condition",
+                "id": _uid("ausente"),
+                "clinicalStatus": _concepto(_CLIN, "resolved", "Resolved"),
+                "category": [_concepto(_CAT, "problem-list-item", "Problem")],
+                "code": _concepto(
+                    SISTEMA_BITACORA, "factor-ausente", "Alcoholismo sintetico"
+                ),
+                "subject": _ref("paciente"),
+            }
+        )
+    )
+    db, _, _ = _importar(tmp_path, datos)
+    ficha = _filas(db, "SELECT antecedentes FROM paciente")[0]["antecedentes"]
+    assert ficha == "Antecedente sintetico"
+    assert "Alcoholismo" not in ficha
+    polaridad = _filas(db, "SELECT polaridad FROM infon WHERE codigo = 'factor-ausente'")[
+        0
+    ]
+    assert polaridad["polaridad"] == "ausente"
