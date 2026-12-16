@@ -37,6 +37,8 @@ export type OrigenTic =
   | 'paciente'
   /** El propio sistema, autor de notas clínicas. Autor no es firmante. */
   | 'holonmed'
+  /** Censo externo importado. No es una aseveración del pipeline. */
+  | 'bitacora'
   | 'otro';
 
 /**
@@ -94,6 +96,13 @@ export interface Infon {
   valor: number | null;
   /** Unidad en la que se expresó el valor medido. */
   unidad: string | null;
+  /**
+   * Fecha clínica del dato, si consta. `null` cuando la fuente no la trae:
+   * no es el instante de la importación y no se inventa.
+   */
+  fecha_clinica: string | null;
+  /** Valor no numérico. No se convierte a número. */
+  valor_texto: string | null;
   /** Estrato clínico o analítico declarado para el hallazgo. */
   poblacion: string | null;
   codigo: string | null;

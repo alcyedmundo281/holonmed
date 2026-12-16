@@ -350,6 +350,35 @@ class AlmacenFHIR:
         with self._cx() as cx:
             self._auditar(cx, accion, revisor, [], exito=False, motivo=motivo)
 
+    def registrar_importacion(
+        self,
+        *,
+        exito: bool,
+        conteos: dict[str, int],
+        motivo: str | None = None,
+        aprobado_por: str | None = None,
+    ) -> None:
+        """Audita una importación de censo. Sólo conteos: ningún dato clínico.
+
+        El agente es HolonMed. Quien aprueba, si vino declarado, queda en el
+        detalle y no como `Practitioner`: el nombre no está autenticado.
+        """
+        detalle = {clave: str(valor) for clave, valor in sorted(conteos.items())}
+        detalle["operacion"] = "importar-fhir"
+        if aprobado_por:
+            detalle["aprobado_por"] = aprobado_por
+        with self._cx() as cx:
+            self._auditar(
+                cx,
+                "E",
+                HOLONMED,
+                [],
+                exito=exito,
+                motivo=motivo or "Importación de un Bundle de censo",
+                subtipo="operation",
+                detalle=detalle,
+            )
+
     # --- Lectura -----------------------------------------------------------
 
     def _denegar(

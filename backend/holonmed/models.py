@@ -59,6 +59,9 @@ class OrigenTic(str, Enum):
     # que una persona nombrada lo firma, y la epicrisis además sale de la
     # institución. El sistema es minucioso; la responsabilidad es humana.
     HOLONMED = "holonmed"
+    # Censo externo (Bundle collection). No asevera por el pipeline: el
+    # importador escribe procedencia sin_declarar y marca el tic con esto.
+    BITACORA = "bitacora"
     OTRO = "otro"
 
 
@@ -250,6 +253,17 @@ class Infon(BaseModel):
     unidad: str | None = Field(
         default=None,
         description="Unidad en la que se expresó el valor medido.",
+    )
+    fecha_clinica: str | None = Field(
+        default=None,
+        description=(
+            "Fecha clínica del dato, si consta. NULL cuando la fuente no la "
+            "trae: no es el instante en que se importó y no se inventa."
+        ),
+    )
+    valor_texto: str | None = Field(
+        default=None,
+        description="Valor no numérico. No se convierte a número.",
     )
     poblacion: str | None = Field(
         default=None,

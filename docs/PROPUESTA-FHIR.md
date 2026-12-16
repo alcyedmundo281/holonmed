@@ -1,6 +1,6 @@
 # Propuesta: mapeo de HolonMed a FHIR (fase 4a)
 
-**Estado**: el adaptador de salida está implementado en `backend/holonmed/fhir/` (sección 9). Falta la lectura `Bundle → estado del holón` y publicar las URL de D2. Las cuatro decisiones de diseño están resueltas en la sección 6. Caso de referencia: el propio HolonMed, con el protocolo de Parkinson (criterios MDS 2015) de la fase 2 como ejemplo trabajado.
+**Estado**: el adaptador de salida está implementado en `backend/holonmed/fhir/` (sección 9). La importación de un Bundle `collection` de censo a la base local está implementada (`backend/holonmed/fhir/importar.py`, sección 10): escribe directo en SQLite, sin el pipeline. Sigue faltando la lectura `Bundle → estado del holón` del adaptador de razonamiento (sección 8) y publicar las URL de D2. Las cuatro decisiones de diseño están resueltas en la sección 6. Caso de referencia: el propio HolonMed, con el protocolo de Parkinson (criterios MDS 2015) de la fase 2 como ejemplo trabajado.
 
 ---
 
@@ -107,6 +107,8 @@ Adaptador en ethosemiotics: `Bundle → estado del holón` y `resultado → Risk
 
 Fuera de alcance de la 4b: la autenticación de quien aprueba, que resuelve la 4d con SMART on FHIR ([PROPUESTA-SMART-4d.md](PROPUESTA-SMART-4d.md)).
 
+Esto no es el importador de censo de la sección 10. Ese escribe el Bundle `collection` en la base local, sin validador ontológico y sin pasar por el pipeline. El adaptador de esta sección —el que construye el estado del holón y propone un `RiskAssessment`— sigue pendiente.
+
 ## 9. Implementación (`backend/holonmed/fhir/`)
 
 - `modelos.py`: la `Propuesta` que acepta el adaptador, con la tabla regla → estado de la sección 3; la `Aprobacion`, que dice qué se aprueba pero no quién; y el `Revisor`, la identidad autenticada sin token. `revisor` es el `fhirUser` absoluto de un `Practitioner`. Ningún campo se completa por defecto.
@@ -115,6 +117,7 @@ Fuera de alcance de la 4b: la autenticación de quien aprueba, que resuelve la 4
 - `expediente.py`: la única ruta al expediente. Exige una `Aprobacion` y la sesión SMART de quien revisa, y escribe con el token de esa persona en una transacción la `Condition` (nueva o, para las reglas 3 y 4, la existente con `ifMatch`), las acciones que la aprobación nombra una por una con `reasonReference` → esa `Condition`, y un `Provenance` con su `Practitioner` como `agent.who` (también `Condition.recorder` y `asserter`) y la propuesta como `entity` (por identificador, porque el expediente no resuelve el almacén). Sin `HOLONMED_FHIR_EXPEDIENTE_URL` no escribe nada.
 - `smart.py` y `sesion.py`: las comprobaciones de SMART on FHIR, sin red, y la sesión de revisión en memoria (fase 4d).
 - `desde_tic.py`: `ResultadoTic → Propuesta`. Traduce lo que el núcleo ya decidió (veto, promoción, competencia) y no calcula umbrales propios. Un tic con instrucciones detectadas no propone nada.
+- `importar.py`: Bundle `collection` de censo → base local. Ver la sección 10. No alimenta el pipeline ni el expediente.
 
 **Notas de la implementación.**
 
@@ -123,3 +126,27 @@ Fuera de alcance de la 4b: la autenticación de quien aprueba, que resuelve la 4
 - `fhir.resources` 8 trae R4B, no R4 (4.0.1). En los recursos que se usan aquí la estructura coincide; los valores de los códigos no los comprueba esa librería, y por eso los estados se fijan en el código.
 - La regla 4 por posterior bajo el umbral inferior no se deriva de un tic: el núcleo no declara ese umbral. Se puede proponer construyendo la `Propuesta` a mano.
 - Quien aprueba debe ser quien revisa, y los dos son el `Practitioner` autenticado por el expediente (4d).
+
+## 10. Importación de censo (`importar.py`)
+
+Un Bundle `type = collection` que viene de un exportador de censo se escribe en la base de trabajo. No es una propuesta del almacén ni una escritura en el expediente externo: no hay LLM, no hay cristalización y no hay validación ontológica. Por eso los infones quedan en `ALERTA` (o `RUIDO` si el recurso viene anulado) y no entran en la lista de problemas como hallazgos confirmados. Marcarlos `VALIDADO` diría que el validador los vio, y no los vio.
+
+**Fallo cerrado.** Si algún `Patient` trae `name`, otra demografía identificable (`birthDate`, `address`, `telecom`, …) o un identificador que no sea exactamente el sistema `https://powersemiotics.com/fhir/holonmed/NamingSystem/pseudonimo-paciente` con valor `PA###` (`^PA\d{3,}$`), no se importa nada. Lo mismo si el Bundle no es `collection`, si una `fullUrl` `urn:uuid` no coincide con `resource.id`, si una referencia interna no resuelve, o si un `meta.lastUpdated` es anterior al ya guardado.
+
+**Dónde cae cada recurso.**
+
+| Recurso | Dónde | Nota |
+|---|---|---|
+| `Patient` | `paciente` | `id` y `nombre` son el `PA###`. `pseudonimo` guarda el mismo valor: `nombre` es NOT NULL y no hay nombre real que poner. La edad no sale del Patient |
+| `Observation` LOINC `30525-0` | `paciente.edad` | Entero de años en UCUM `a`. No se redondea ni se convierte |
+| `Encounter` | `episodio.clave` = `PA###-E#` | `alcance_base = episodica`: un censo no es la base comprehensiva. `IMP` o `EMER` |
+| cama y área | `censo_ubicacion` | `episodio` no tiene columnas de ubicación. Una fila por episodio, referenciando el `Location` del bundle (`partOf` = área) |
+| `Condition` | `infon` | `encounter-diagnosis` o `problem-list-item`. `paciente.antecedentes` se reconstruye sólo con los antecedentes de polaridad presente: uno ausente seguiría en el infón, y meter su término en la ficha lo contaría Bayes como factor afirmado. `origen` del tic = `bitacora` |
+| `Observation` de laboratorio | `infon` | `valor` / `unidad` o `valor_texto`. `fecha_clinica` es `effectiveDateTime`, o NULL si no viene (la nota «sin fecha en la hoja» se conserva; no se inventa fecha). Un analito sin LOINC, con el CodeSystem `…/CodeSystem/bitacora`, se guarda igual, en `ALERTA` |
+| `MedicationRequest`, `ServiceRequest` | `orden` | `solicitante` y `origen` = `bitacora`. `prescriptor` queda vacío: el bundle no es una firma |
+| `Flag` | `alerta_paciente` | Texto y estado del flag, sin convertirlos en un veredicto |
+| `Provenance` | `procedencia_fhir` | Agente y objetivos tal como vienen, sin reconstruir un nombre |
+
+La idempotencia es `fhir_mapeo` (`fhir_id` → tabla y fila). La huella de un Encounter incluye las `Location` de las que cuelga, así que un cambio de cama o de área actualiza `censo_ubicacion` aunque el Encounter no cambie. Reimportar el mismo bundle no duplica. Si el contenido cambió, se actualiza esa fila; un `lastUpdated` más viejo rechaza el bundle entero.
+
+Cada escritura real encola su auditoría en `auditoria_importacion`, en la misma transacción que los datos, y desde ahí se entrega un `AuditEvent` al almacén FHIR (`AlmacenFHIR.registrar_importacion`), con conteos y sin el contenido clínico. Si el almacén no acepta el evento, la fila queda pendiente y la importación no se deshace: la siguiente importación vuelve a entregarla. El comando `holonmed importar-fhir <bundle.json> [--db ruta] [--almacen ruta] [--dry-run] --aprobado-por <nombre>` imprime sólo esos conteos. El nombre es obligatorio para escribir; `--dry-run` puede omitirlo. `POST /api/fhir/importar` acepta el Bundle sólo si el par es localhost, no hay cabeceras de proxy, y `X-HolonMed-Aprobado-Por` trae ese nombre (declarado, no autenticado). Sin almacén donde auditar, no se escribe. Ninguna de las dos puertas escribe en el expediente externo.
