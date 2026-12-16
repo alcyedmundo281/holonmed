@@ -38,6 +38,13 @@ hapi:
     client_id_strategy: ANY
     server_id_strategy: UUID
 
+    # --- Integridad referencial ------------------------------------------------
+    # Una referencia local a un recurso que no existe rechaza la escritura.
+    # El Bundle sintético se carga contra un HAPI vacío con esto en true, y la
+    # prueba falla si el servidor acepta una referencia colgante o rechaza
+    # alguna entrada. Bajarlo a false es un cambio revisable, no un ajuste.
+    enforce_referential_integrity_on_write: true
+
     # --- Borrado ---------------------------------------------------------------
     # Un paciente que sale del censo no se borra: Pip cierra su Encounter.
     # expunge apagado: nada se purga del historial de versiones.

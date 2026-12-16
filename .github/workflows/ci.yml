@@ -103,6 +103,61 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  bundle-sintetico:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # El JSON de 4.7 MB no se versiona: el generador es determinista.
+      # Esta comprobación no levanta HAPI. Exige el sha256 del archivo
+      # revisado, 3572 entradas, referencias resueltas y anteriores, y PUT.
+      - name: El Bundle sintético de carga se sostiene
+        run: python despliegue/hapi/fixtures/comprobar_bundle.py
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilar el interceptor
+        run: mvn -q -f despliegue/hapi/auditoria/pom.xml package
+
+      - name: Levantar un HAPI vacío
+        working-directory: despliegue/hapi
+        run: |
+          umask 077
+          printf 'POSTGRES_DB=hapi\nPOSTGRES_USER=hapi\nPOSTGRES_PASSWORD=%s\n' \
+            "$(openssl rand -hex 24)" > .env
+          docker compose up -d
+          listo=0
+          for _ in $(seq 1 90); do
+            if curl -sf -o /dev/null http://127.0.0.1:8080/fhir/metadata; then
+              listo=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$listo" != 1 ]; then
+            docker compose logs --tail 60 hapi
+            exit 1
+          fi
+
+      - name: Cargar el Bundle con integridad referencial estricta
+        run: >
+          python despliegue/hapi/fixtures/comprobar_bundle.py
+          --cargar http://127.0.0.1:8080/fhir
+
+      - name: Apagar el HAPI de prueba
+        if: always()
+        working-directory: despliegue/hapi
+        run: docker compose down -v || true
+
   secretos:
     runs-on: ubuntu-24.04
     steps:

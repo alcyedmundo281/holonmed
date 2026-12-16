@@ -1,1 +1,3 @@
 auditoria/target/
+# El JSON de carga se reconstruye con fixtures/generar_bundle_sintetico.py.
+fixtures/bundle_sintetico*.json

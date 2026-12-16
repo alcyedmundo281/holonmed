@@ -22,7 +22,8 @@ trabajo seudonimizada**, no la historia clínica legal. Los datos van en un solo
 | `../../fhir/SearchParameter/` | `pseudonimo` (token sobre `Patient.identifier`) y `cama` (string sobre `Encounter.location.location.display`). |
 | `../../fhir/NamingSystem/` | El sistema del pseudónimo. |
 | `cargar_definiciones.py` | Sube esas definiciones al servidor con `PUT`. |
-| `probar_sintetico.py` | Prueba de extremo a extremo con datos inventados. |
+| `probar_sintetico.py` | Prueba de extremo a extremo con datos inventados. Necesita el servidor. |
+| `fixtures/` | Generador del Bundle de carga (3572 entradas inventadas). La forma se comprueba sin HAPI; `--cargar` lo escribe en un HAPI vacío con integridad referencial estricta y falla si alguna entrada es rechazada. El JSON no se versiona. |
 
 ## Normalización por tipo de dato
 
@@ -63,12 +64,20 @@ qué, incluye lecturas».
 
 ```bash
 cd despliegue/hapi
+python fixtures/comprobar_bundle.py   # sin servidor: forma del Bundle de carga
 cp .env.example .env          # y poner una clave propia
 (cd auditoria && mvn -q package)
-docker compose up -d
+docker compose up -d          # esperar a que /fhir/metadata responda
+python fixtures/comprobar_bundle.py --cargar http://127.0.0.1:8080/fhir
 python cargar_definiciones.py
 python probar_sintetico.py    # solo contra un servidor de prueba: deja recursos sintéticos
 ```
+
+`--cargar` va contra un HAPI todavía vacío: `probar_sintetico.py` deja recursos y, a partir de
+ahí, la carga se niega. Exige `enforce_referential_integrity_on_write: true` y falla si el
+servidor rechaza alguna entrada. El Bundle se describe en `fixtures/README_sintetico.md`.
+También se puede enviar a mano con `POST` a `http://127.0.0.1:8080/fhir`. Si se recrea la base,
+borrar `predator_hapi_state.json`.
 
 Resultado en el contenedor de desarrollo (base limpia, 15 dic 2026): 24 de 24 comprobaciones pasan.
 Un Bundle de 3519 entradas (2 MB) carga en unos 10 s, y la recarga en unos 4 s sin crear versiones
