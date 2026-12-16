@@ -1,0 +1,20 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "pseudonimo",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/SearchParameter/pseudonimo",
+  "version": "0.1.0",
+  "name": "Pseudonimo",
+  "status": "active",
+  "experimental": true,
+  "date": "2026-12-15",
+  "publisher": "PowerSemiotics",
+  "description": "Busca un Patient por su pseudónimo PA### (identificador con el sistema https://powersemiotics.com/fhir/holonmed/NamingSystem/pseudonimo-paciente). Para buscar Encounter, Condition u Observation de un paciente se encadena: patient.pseudonimo=PA012.",
+  "code": "pseudonimo",
+  "base": [
+    "Patient"
+  ],
+  "type": "token",
+  "expression": "Patient.identifier.where(system='https://powersemiotics.com/fhir/holonmed/NamingSystem/pseudonimo-paciente')",
+  "xpathUsage": "normal"
+}

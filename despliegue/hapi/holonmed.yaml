@@ -1,0 +1,82 @@
+# Configuración del HAPI FHIR de trabajo (Predator).
+#
+# Se suma a la application.yaml de la imagen (SPRING_CONFIG_ADDITIONAL_LOCATION):
+# sólo se escribe aquí lo que cambia, y cada cambio dice por qué.
+# Ninguna credencial vive en este archivo: la base llega por variables de entorno.
+
+server:
+  # Los Bundle de la hoja (unas 3500 entradas, varios MB) entran en una sola
+  # petición. Tomcat no limita el cuerpo JSON de un POST, pero sí lo que
+  # descarta de una petición rechazada; se sube para que un 4xx no corte la
+  # conexión a medio leer.
+  tomcat:
+    max-swallow-size: 64MB
+    connection-timeout: 120s
+
+spring:
+  datasource:
+    url: ${HAPI_DB_URL}
+    username: ${HAPI_DB_USUARIO}
+    password: ${HAPI_DB_CLAVE}
+    driverClassName: org.postgresql.Driver
+  jpa:
+    properties:
+      hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
+      hibernate.search.enabled: false
+
+hapi:
+  fhir:
+    fhir_version: R4
+
+    # --- Interfaz: sólo la API ------------------------------------------------
+    openapi_enabled: false
+
+    # --- Ids: los fija la hoja ----------------------------------------------
+    # El Bundle llega como transaction con PUT Tipo/id. ANY admite ids sólo
+    # numéricos además de los alfanuméricos; con ANY, HAPI exige UUID para los
+    # que asigne él mismo (los recursos propios de HolonMed).
+    client_id_strategy: ANY
+    server_id_strategy: UUID
+
+    # --- Integridad referencial ------------------------------------------------
+    # Una referencia local a un recurso que no existe rechaza la escritura.
+    # El Bundle sintético se carga contra un HAPI vacío con esto en true, y la
+    # prueba falla si el servidor acepta una referencia colgante o rechaza
+    # alguna entrada. Bajarlo a false es un cambio revisable, no un ajuste.
+    enforce_referential_integrity_on_write: true
+
+    # --- Borrado ---------------------------------------------------------------
+    # Un paciente que sale del censo no se borra: Pip cierra su Encounter.
+    # expunge apagado: nada se purga del historial de versiones.
+    expunge_enabled: false
+    allow_multiple_delete: false
+    allow_cascading_deletes: false
+
+    # --- Índice ---------------------------------------------------------------
+    # UCUM: una cantidad con system http://unitsofmeasure.org se indexa
+    # también en su unidad canónica, y la búsqueda value-quantity compara
+    # mg/dL con g/L. Sin unidad UCUM no hay conversión (no se adivina).
+    normalized_quantity_search_level: NORMALIZED_QUANTITY_SEARCH_SUPPORTED
+    # Al cargar o cambiar un SearchParameter, los recursos se reindexan solos.
+    mark_resources_for_reindexing_upon_search_parameter_change: true
+    # Las referencias a Location dentro del Encounter se buscan encadenadas.
+    enable_index_contained_resource: false
+
+    # --- Transacciones grandes ------------------------------------------------
+    bundle_batch_pool_size: 4
+    bundle_batch_pool_max_size: 8
+
+    # --- Fuera ----------------------------------------------------------------
+    bulk_export_enabled: false
+    bulk_import_enabled: false
+    ig_runtime_upload_enabled: false
+    mdm_enabled: false
+    cr:
+      enabled: false
+    cdshooks:
+      enabled: false
+
+    # --- Auditoría --------------------------------------------------------------
+    # El jar de despliegue/hapi/auditoria se monta en /app/extra-classes.
+    custom-bean-packages: org.holonmed.hapi
+    custom-interceptor-classes: org.holonmed.hapi.AuditoriaHolonmed

@@ -1,0 +1,20 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "cama",
+  "language": "es",
+  "url": "https://powersemiotics.com/fhir/holonmed/SearchParameter/cama",
+  "version": "0.1.0",
+  "name": "Cama",
+  "status": "active",
+  "experimental": true,
+  "date": "2026-12-15",
+  "publisher": "PowerSemiotics",
+  "description": "Busca un Encounter por el texto de la cama o habitación en Encounter.location.location.display. Es un parámetro string: el servidor compara sin mayúsculas ni tildes y por prefijo; :exact compara el texto tal cual. Para buscar por el nombre del Location referido se usa el parámetro estándar location.name.",
+  "code": "cama",
+  "base": [
+    "Encounter"
+  ],
+  "type": "string",
+  "expression": "Encounter.location.location.display",
+  "xpathUsage": "normal"
+}

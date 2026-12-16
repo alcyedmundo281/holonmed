@@ -1,0 +1,44 @@
+# HAPI FHIR de trabajo para Predator: copia seudonimizada de la hoja de
+# residentes, no la historia clínica legal.
+#
+# Imágenes fijadas por digest: actualizar es un cambio revisable.
+# El puerto sólo escucha en 127.0.0.1: Predator no abre nada a la red.
+# Las credenciales de la base llegan de un archivo .env que no se versiona
+# (ver .env.example).
+
+services:
+  hapi:
+    # hapiproject/hapi v9.0.0-1 (2026-11-26)
+    image: hapiproject/hapi@sha256:08afec00897a5813b165ff2e8b03ca075986493518bd7a279b9f7c0b89de152f
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/configs/holonmed.yaml
+      HAPI_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:?falta POSTGRES_DB}
+      HAPI_DB_USUARIO: ${POSTGRES_USER:?falta POSTGRES_USER}
+      HAPI_DB_CLAVE: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+    volumes:
+      - ./holonmed.yaml:/configs/holonmed.yaml:ro
+      - ./auditoria/target/hapi-auditoria-0.1.0.jar:/app/extra-classes/hapi-auditoria.jar:ro
+    restart: unless-stopped
+
+  db:
+    # postgres:17-alpine
+    image: postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?falta POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?falta POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+    volumes:
+      - hapi-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  hapi-datos:
