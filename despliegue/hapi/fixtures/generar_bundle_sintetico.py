@@ -64,7 +64,15 @@ def escalar(n: int, pacientes: int) -> int:
 
 def repartir(total: int, pesos: list[float]) -> list[int]:
     """Reparte 'total' entre len(pesos) pacientes proporcional a los pesos (mayores restos)."""
-    s = sum(pesos) or 1.0
+    if not pesos or total <= 0:
+        return [0] * len(pesos)
+    s = sum(pesos)
+    if s == 0:
+        # Con pocos pacientes todos los pesos pueden quedar en cero. Un reparto
+        # proporcional no tiene denominador: se reparte el total entero, no un
+        # recurso por paciente como máximo.
+        cuota, extra = divmod(total, len(pesos))
+        return [cuota + (1 if i < extra else 0) for i in range(len(pesos))]
     crudo = [total * p / s for p in pesos]
     base = [int(x) for x in crudo]
     resto = total - sum(base)

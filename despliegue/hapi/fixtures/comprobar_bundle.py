@@ -447,6 +447,8 @@ def comprobar_estructura() -> int:
     horas = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", texto)
     exigir(bool(horas) and all(hora.endswith("-05:00") for hora in horas), "hay horas sin -05:00")
 
+    fallos.extend(comprobar_reparto_corto())
+
     if fallos:
         print(f"{len(fallos)} fallos")
         for fallo in fallos:
@@ -454,6 +456,31 @@ def comprobar_estructura() -> int:
         return 1
     print(f"ok  {TOTAL} entradas, {REFERENCIAS} referencias, sha256 {digest}")
     return 0
+
+
+def laboratorios_escalados(pacientes: int) -> int:
+    return sum(gen.escalar(gen.BASE[clave], pacientes) for clave in ("lab_q", "lab_s", "lab_unknown", "lab_absent"))
+
+
+def comprobar_reparto_corto() -> list[str]:
+    """Con pocos pacientes todos los pesos pueden ser cero; el total igual se reparte."""
+    fallos: list[str] = []
+    ocho = gen.generar(8, 1)
+    sr = sum(1 for e in ocho["entry"] if e["resource"]["resourceType"] == "ServiceRequest")
+    esperado_sr = gen.escalar(gen.BASE["sr"], 8)
+    if sr != esperado_sr:
+        fallos.append(f"8 pacientes: {sr} ServiceRequest, se esperaban {esperado_sr}")
+    uno = gen.generar(1, 1)
+    lab = sum(
+        1
+        for e in uno["entry"]
+        if e["resource"]["resourceType"] == "Observation"
+        and any(c == "laboratory" for c in codigos(e["resource"], "category"))
+    )
+    esperado_lab = laboratorios_escalados(1)
+    if lab != esperado_lab:
+        fallos.append(f"1 paciente: {lab} laboratorios, se esperaban {esperado_lab}")
+    return fallos
 
 
 def main(argv: list[str] | None = None) -> int:
