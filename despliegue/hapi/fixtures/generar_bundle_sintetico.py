@@ -205,8 +205,12 @@ def generar(pacientes: int, seed: int) -> dict:
         ents.append({"fullUrl": f"{CANONICA}/{r['resourceType']}/{r['id']}", "resource": r,
                      "request": {"method": "PUT", "url": f"{r['resourceType']}/{r['id']}"}})
 
-    def ref(tipo: str, id_: str) -> dict:
-        return {"reference": f"{tipo}/{id_}", "type": tipo}
+    def ref(tipo: str, id_: str, display: str | None = None) -> dict:
+        # display en Location: el SearchParameter cama lee Encounter.location.location.display.
+        salida = {"reference": f"{tipo}/{id_}", "type": tipo}
+        if display:
+            salida["display"] = display
+        return salida
 
     ars = areas(n)
     # pesos por paciente (heterogéneos, como el censo real)
@@ -286,7 +290,7 @@ def generar(pacientes: int, seed: int) -> dict:
               "identifier": [{"system": NS_ENCUENTRO, "value": f"{pa}-E1"}],
               "subject": ref("Patient", pid),
               "period": {"start": inicio},
-              "location": [{"location": ref("Location", lid),
+              "location": [{"location": ref("Location", lid, cama),
                             "physicalType": {"coding": [{"system": LOC_PHYS, "code": "bd"}]}}],
               "serviceType": {"coding": [{"system": CS_BITACORA, "code": area}]}})
 
@@ -420,7 +424,7 @@ def generar(pacientes: int, seed: int) -> dict:
              "identifier": [{"system": NS_ENCUENTRO, "value": f"{pa}-E1"}],
              "subject": {"reference": f"Patient/{pid}", "type": "Patient"},
              "period": {"start": f"{DIAS_INICIO[k % len(DIAS_INICIO)]}T00:00:00-05:00", "end": GENERADO},
-             "location": [{"location": {"reference": f"Location/{lid}", "type": "Location"}}],
+             "location": [{"location": ref("Location", lid, cama)}],
              "serviceType": {"coding": [{"system": CS_BITACORA, "code": area}]}})
     for enc in cerrados:
         add(enc)

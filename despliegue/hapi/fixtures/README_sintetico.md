@@ -6,14 +6,16 @@ valores, ni ids, ni camas reales.
 El JSON no se versiona. Pesa 4.7 MB, se reconstruye entero y este directorio no guarda
 artefactos generados: `probar_sintetico.py` arma el suyo en memoria. El generador es
 determinista. Con `--pacientes 51 --seed 1` el archivo es byte a byte el revisado
-(4710164 bytes, `sha256 1fde8e6727ffef3713d0acec12d21dfdb003bbad2e5aa660ea749068e0c96967`).
-`comprobar_bundle.py` lo genera en memoria y exige esa huella, los conteos y la integridad
-referencial. No necesita un HAPI en marcha, y es lo que corre CI.
+(4711911 bytes, `sha256 5b88477b0ccba2b7459cca9f6c4321d60a2f846e29df4bea9088664aed5ba585`).
+`comprobar_bundle.py` sin argumentos lo genera en memoria y exige esa huella, los conteos y
+que toda referencia resuelva. No necesita un HAPI. Con `--cargar` lo envía a un HAPI vacío
+que tenga `enforce_referential_integrity_on_write: true`, y falla si el servidor rechaza
+alguna entrada. CI hace las dos cosas.
 
 ## Archivos
 
 - `generar_bundle_sintetico.py`: generador (solo biblioteca estándar de Python 3).
-- `comprobar_bundle.py`: comprobación sin servidor.
+- `comprobar_bundle.py`: comprobación de la forma y, con `--cargar`, carga real en un HAPI vacío.
 
 No está el comparador contra un export real. Ese script pide un Bundle de fuera de este
 repositorio, y un export real no entra aquí.
@@ -44,9 +46,8 @@ Un Bundle FHIR R4 `transaction` con la misma estructura que el export de la bit�
 
 Sirve para probar en un HAPI local el límite de entradas de una transacción, la integridad
 referencial y la normalización UCUM. El seudónimo se busca con `pseudonimo` (`PA901`…`PA960`).
-El nombre de la cama está en `Location.name` (`SINT-…`) y se busca con `location.name`. El
-SearchParameter `cama` indexa `Encounter.location.location.display`, y este Bundle deja ese
-texto vacío.
+El nombre de la cama (`SINT-…`) está en `Location.name` y también en
+`Encounter.location.location.display`, que es lo que indexa el SearchParameter `cama`.
 
 ### Contenido
 
@@ -69,12 +70,23 @@ que quien lo referencia. Se puede cargar en un HAPI vacío con la integridad ref
 
 ## Cómo regenerarlo y comprobarlo
 
-Desde este directorio:
+Desde este directorio, sin servidor:
 
 ```bash
 python3 comprobar_bundle.py
 python3 generar_bundle_sintetico.py --pacientes 51 --seed 1 --out bundle_sintetico_51.json
 ```
+
+Con el HAPI de `despliegue/hapi` recién creado (volumen vacío). Las definiciones no hacen
+falta para esta carga:
+
+```bash
+python3 comprobar_bundle.py --cargar http://127.0.0.1:8080/fhir
+```
+
+La prueba se niega si ese servidor ya tiene recursos. Primero manda un Encounter que apunta a
+`Patient/no-existe-sintetico`: con la integridad referencial activa el HAPI lo rechaza y no
+deja nada. Después manda el Bundle, y falla si cualquier entrada no vuelve con estado 2xx.
 
 La misma semilla y el mismo número de pacientes dan siempre el mismo archivo. Con otro número de
 pacientes, los conteos se escalan en proporción. `bundle_sintetico*.json` está ignorado por git.
