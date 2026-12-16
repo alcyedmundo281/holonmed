@@ -1,0 +1,16 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "hm-certeza",
+  "url": "https://example.org/fhir/mini-holonmed/SearchParameter/hm-certeza",
+  "version": "0.1.0",
+  "name": "HolonMedInfonCerteza",
+  "status": "draft",
+  "experimental": true,
+  "description": "Certeza lingüística: afirmada o incierta. Se refiere a la afirmación en la fuente; no equivale a ratificación clínica ni a confianza del modelo.",
+  "code": "hm-certeza",
+  "base": [
+    "Observation"
+  ],
+  "type": "token",
+  "expression": "Observation.where(category.coding.where(system = 'https://example.org/fhir/mini-holonmed/CodeSystem/clase' and code = 'infon').exists()).extension.where(url = 'https://example.org/fhir/mini-holonmed/StructureDefinition/infon-certeza').value.ofType(CodeableConcept)"
+}

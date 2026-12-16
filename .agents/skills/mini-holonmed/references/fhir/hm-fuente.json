@@ -1,0 +1,16 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "hm-fuente",
+  "url": "https://example.org/fhir/mini-holonmed/SearchParameter/hm-fuente",
+  "version": "0.1.0",
+  "name": "HolonMedInfonFuente",
+  "status": "draft",
+  "experimental": true,
+  "description": "Clase de fuente: nota o evolución. La referencia al documento se mantiene por separado en Observation.derivedFrom.",
+  "code": "hm-fuente",
+  "base": [
+    "Observation"
+  ],
+  "type": "token",
+  "expression": "Observation.where(category.coding.where(system = 'https://example.org/fhir/mini-holonmed/CodeSystem/clase' and code = 'infon').exists()).extension.where(url = 'https://example.org/fhir/mini-holonmed/StructureDefinition/infon-fuente').value.ofType(CodeableConcept)"
+}
