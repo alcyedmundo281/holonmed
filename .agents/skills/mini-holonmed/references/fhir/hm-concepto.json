@@ -1,0 +1,16 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "hm-concepto",
+  "url": "https://example.org/fhir/mini-holonmed/SearchParameter/hm-concepto",
+  "version": "0.1.0",
+  "name": "HolonMedInfonConcepto",
+  "status": "draft",
+  "experimental": true,
+  "description": "Concepto codificado del infón. Buscar por sistema y código. Un código local HM no implica equivalencia SNOMED CT.",
+  "code": "hm-concepto",
+  "base": [
+    "Observation"
+  ],
+  "type": "token",
+  "expression": "Observation.where(category.coding.where(system = 'https://example.org/fhir/mini-holonmed/CodeSystem/clase' and code = 'infon').exists()).code"
+}

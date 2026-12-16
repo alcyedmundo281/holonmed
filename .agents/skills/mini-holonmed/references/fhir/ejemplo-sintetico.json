@@ -1,0 +1,267 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "f01a",
+        "status": "preliminary",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "https://example.org/fhir/mini-holonmed/CodeSystem/clase",
+                "code": "infon"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary",
+              "code": "HM:0101"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ficticio"
+        },
+        "derivedFrom": [
+          {
+            "reference": "DocumentReference/f01"
+          }
+        ],
+        "extension": [
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-polaridad",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/polaridad",
+                  "code": "presente"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-certeza",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/certeza",
+                  "code": "afirmada"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-fuente",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/fuente",
+                  "code": "nota"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "f01b",
+        "status": "preliminary",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "https://example.org/fhir/mini-holonmed/CodeSystem/clase",
+                "code": "infon"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary",
+              "code": "HM:0401"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ficticio"
+        },
+        "derivedFrom": [
+          {
+            "reference": "DocumentReference/f01"
+          }
+        ],
+        "extension": [
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-polaridad",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/polaridad",
+                  "code": "ausente"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-certeza",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/certeza",
+                  "code": "afirmada"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-fuente",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/fuente",
+                  "code": "nota"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "f02a",
+        "status": "preliminary",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "https://example.org/fhir/mini-holonmed/CodeSystem/clase",
+                "code": "infon"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary",
+              "code": "HM:0401"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ficticio"
+        },
+        "derivedFrom": [
+          {
+            "reference": "DocumentReference/f02"
+          }
+        ],
+        "extension": [
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-polaridad",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/polaridad",
+                  "code": "presente"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-certeza",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/certeza",
+                  "code": "afirmada"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-fuente",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/fuente",
+                  "code": "evolucion"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "f03a",
+        "status": "preliminary",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "https://example.org/fhir/mini-holonmed/CodeSystem/clase",
+                "code": "infon"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://powersemiotics.com/fhir/holonmed/CodeSystem/holonmed-vocabulary",
+              "code": "HM:0401"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/ficticio"
+        },
+        "derivedFrom": [
+          {
+            "reference": "DocumentReference/f03"
+          }
+        ],
+        "extension": [
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-certeza",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/certeza",
+                  "code": "incierta"
+                }
+              ]
+            }
+          },
+          {
+            "url": "https://example.org/fhir/mini-holonmed/StructureDefinition/infon-fuente",
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://example.org/fhir/mini-holonmed/CodeSystem/fuente",
+                  "code": "nota"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

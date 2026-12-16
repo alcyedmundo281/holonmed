@@ -347,6 +347,12 @@ su momento.
 
 ---
 
+## Mini HolonMed para agentes
+
+La skill [`mini-holonmed`](.agents/skills/mini-holonmed/SKILL.md) demuestra el índice determinista con casos ficticios.
+En un agente compatible con skills de repositorio, invócala como `$mini-holonmed`.
+No conecta al backend clínico ni requiere un modelo o servidor.
+
 ## Vocabulario clínico
 
 El repositorio incluye un **vocabulario semilla** de unos 110 conceptos

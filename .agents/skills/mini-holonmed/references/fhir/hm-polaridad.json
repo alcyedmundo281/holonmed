@@ -1,0 +1,16 @@
+{
+  "resourceType": "SearchParameter",
+  "id": "hm-polaridad",
+  "url": "https://example.org/fhir/mini-holonmed/SearchParameter/hm-polaridad",
+  "version": "0.1.0",
+  "name": "HolonMedInfonPolaridad",
+  "status": "draft",
+  "experimental": true,
+  "description": "Polaridad de la afirmación: presente o ausente. No inferir presencia si no se asignó polaridad.",
+  "code": "hm-polaridad",
+  "base": [
+    "Observation"
+  ],
+  "type": "token",
+  "expression": "Observation.where(category.coding.where(system = 'https://example.org/fhir/mini-holonmed/CodeSystem/clase' and code = 'infon').exists()).extension.where(url = 'https://example.org/fhir/mini-holonmed/StructureDefinition/infon-polaridad').value.ofType(CodeableConcept)"
+}
