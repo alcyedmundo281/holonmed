@@ -601,3 +601,193 @@ def test_un_antecedente_ausente_no_entra_en_la_ficha(tmp_path):
         0
     ]
     assert polaridad["polaridad"] == "ausente"
+
+
+def _obs(nombre: str, **campos: object) -> dict:
+    return {
+        "resourceType": "Observation",
+        "id": _uid(nombre),
+        "status": "final",
+        "category": [
+            _concepto(
+                "http://terminology.hl7.org/CodeSystem/observation-category",
+                "laboratory",
+                "Laboratory",
+            )
+        ],
+        "subject": _ref("paciente"),
+        **campos,
+    }
+
+
+def _hoja_real() -> dict:
+    """Lo que trae la hoja y el importador rechazaba: cada caso, una vez."""
+    datos = bundle(encuentros=())
+    datos["entry"] = [e for e in datos["entry"] if e["resource"]["id"] != _uid("edad")]
+    extra = [
+        {
+            "resourceType": "Condition",
+            "id": _uid("sin-estado"),
+            "category": [_concepto(_CAT, "problem-list-item", "Problem")],
+            "code": {"text": "Antecedente sin estado sintetico"},
+            "subject": _ref("paciente"),
+        },
+        _obs(
+            "sin-unidad",
+            code=_concepto(LOINC, "2160-0", "Creatinina"),
+            valueQuantity={"value": 1.4},
+        ),
+        _obs(
+            "texto-propio",
+            code={
+                "coding": [
+                    {
+                        "system": LOINC,
+                        "code": "718-7",
+                        "display": "Hemoglobin [Mass/volume] in Blood",
+                    }
+                ],
+                "text": "Hb",
+            },
+            valueQuantity={"value": 12.0},
+        ),
+        _obs("sin-valor", code=_concepto(LOINC, "1975-2", "Bilirrubina")),
+        _obs(
+            "ausente",
+            code=_concepto(LOINC, "1742-6", "ALT"),
+            dataAbsentReason={
+                "coding": [
+                    {
+                        "system": "http://terminology.hl7.org/CodeSystem/data-absent-reason",
+                        "code": "not-performed",
+                    }
+                ]
+            },
+        ),
+        _obs(
+            "menor-que",
+            code=_concepto(LOINC, "1988-5", "PCR"),
+            valueQuantity={
+                "value": 0.5,
+                "comparator": "<",
+                "unit": "mg/dL",
+                "system": UCUM,
+                "code": "mg/dL",
+            },
+        ),
+        {
+            "resourceType": "Observation",
+            "id": _uid("edad-meses"),
+            "status": "final",
+            "code": _concepto(LOINC, "30525-0", "Edad"),
+            "subject": _ref("paciente"),
+            "valueQuantity": {"value": 3, "unit": "a", "system": UCUM, "code": "a"},
+            "component": [
+                {
+                    "code": {"text": "Meses"},
+                    "valueQuantity": {
+                        "value": 5,
+                        "unit": "mo",
+                        "system": UCUM,
+                        "code": "mo",
+                    },
+                }
+            ],
+        },
+        {
+            "resourceType": "Provenance",
+            "id": _uid("prov-codigo"),
+            "target": [_ref("paciente")],
+            "recorded": "2026-04-02T10:00:00+00:00",
+            "agent": [{"who": {"display": "Bitacora de censo"}}],
+            "activity": {"coding": [{"system": SISTEMA_BITACORA, "code": "exportacion"}]},
+        },
+    ]
+    datos["entry"].extend(_entrada(r) for r in extra)
+    return datos
+
+
+def test_la_hoja_real_entra_sin_inventar_nada(tmp_path):
+    db, _, informe = _importar(tmp_path, _hoja_real())
+    assert informe.pacientes == 1 and informe.edades == 1
+
+    def uno(sql: str) -> sqlite3.Row:
+        filas = _filas(db, sql)
+        assert len(filas) == 1
+        return filas[0]
+
+    # Antecedente sin clinicalStatus: guardado, pero fuera de la ficha.
+    sin_estado = uno(
+        "SELECT * FROM infon WHERE termino = 'Antecedente sin estado sintetico'"
+    )
+    assert sin_estado["criterio"] == "antecedente-sin-estado"
+    assert "activo o resuelto" in sin_estado["razon_auditoria"]
+    ficha = uno("SELECT antecedentes, edad FROM paciente")
+    assert ficha["antecedentes"] == "Antecedente sintetico"
+    assert ficha["edad"] == 3
+
+    sin_unidad = uno("SELECT * FROM infon WHERE codigo = '2160-0'")
+    assert sin_unidad["valor"] == 1.4 and sin_unidad["unidad"] is None
+    assert "unidad" in sin_unidad["razon_auditoria"]
+
+    propio = uno("SELECT * FROM infon WHERE codigo = '718-7'")
+    assert propio["termino"] == "Hb" and propio["sistema"] == LOINC
+
+    for codigo, motivo in (("1975-2", "no trae resultado"), ("1742-6", "not-performed")):
+        fila = uno(f"SELECT * FROM infon WHERE codigo = '{codigo}'")
+        assert fila["criterio"] == "laboratorio-sin-resultado"
+        assert fila["valor"] is None and fila["valor_texto"] is None
+        assert motivo in fila["razon_auditoria"]
+
+    menor = uno("SELECT * FROM infon WHERE codigo = '1988-5'")
+    assert menor["valor"] is None and menor["valor_texto"] == "<0.5 mg/dL"
+
+    actividades = {
+        f["actividad"] for f in _filas(db, "SELECT actividad FROM procedencia_fhir")
+    }
+    assert f"{SISTEMA_BITACORA}|exportacion" in actividades
+    assert all(f["estado"] != "VALIDADO" for f in _filas(db, "SELECT estado FROM infon"))
+
+
+@pytest.mark.parametrize(
+    ("anios", "meses", "motivo"),
+    [
+        (0, 5, "menos de un año"),
+        (3, 12, "entero de 0 a 11"),
+        (3, 4.5, "entero de 0 a 11"),
+    ],
+)
+def test_una_edad_con_meses_dudosa_se_rechaza(tmp_path, anios, meses, motivo):
+    datos = _hoja_real()
+    for entrada in datos["entry"]:
+        if entrada["resource"]["id"] == _uid("edad-meses"):
+            entrada["resource"]["valueQuantity"]["value"] = anios
+            entrada["resource"]["component"][0]["valueQuantity"]["value"] = meses
+    db, almacen = _abrir(tmp_path)
+    with pytest.raises(ImportacionRechazada, match=motivo):
+        importar(datos, db=db, almacen=almacen, aprobado_por="Revisor sintetico")
+    assert _filas(db, "SELECT id FROM paciente") == []
+
+
+def test_valor_y_ausencia_a_la_vez_se_rechaza(tmp_path):
+    datos = _hoja_real()
+    for entrada in datos["entry"]:
+        if entrada["resource"]["id"] == _uid("ausente"):
+            entrada["resource"]["valueQuantity"] = {"value": 30}
+    db, almacen = _abrir(tmp_path)
+    with pytest.raises(ImportacionRechazada, match="no se elige"):
+        importar(datos, db=db, almacen=almacen, aprobado_por="Revisor sintetico")
+
+
+def test_la_cli_importa_sin_ciclo_de_imports():
+    """En un intérprete limpio, entrar por fhir.importar (como el CLI) no rompe."""
+    import subprocess
+    import sys
+
+    salida = subprocess.run(
+        [sys.executable, "-c", "import holonmed.fhir.importar"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert salida.returncode == 0, salida.stderr

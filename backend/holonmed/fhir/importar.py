@@ -32,6 +32,10 @@ from typing import Any
 from fhir.resources.R4B import get_fhir_model_class
 from pydantic import ValidationError
 
+# `core` antes que `db`: db.store importa core, y core.terminology importa
+# db.store. Entrando por db (como hace el CLI) el ciclo deja Database a medio
+# definir. api/deps.py ya entra por core.
+from .. import core as _core  # noqa: F401
 from ..db.store import Database
 from . import sistemas as S
 from .almacen import AlmacenFHIR
@@ -544,8 +548,10 @@ def _etiqueta(cc: dict[str, Any]) -> tuple[str | None, str | None, str]:
             raise ImportacionRechazada("Un coding trae code o system que no es texto.")
         if codigo and not sistema:
             raise ImportacionRechazada("Un coding trae code sin system.")
-        if text and display and text != display:
-            raise ImportacionRechazada("El text y el display de un código no coinciden.")
+        # Si la hoja nombra el código con sus palabras y no coinciden con el
+        # display del sistema, el término es el de la hoja: es lo que se
+        # escribió. El code y el system se guardan aparte, intactos, y de
+        # ellos sale el nombre oficial cuando haga falta.
         texto = text or display
         if not texto:
             raise ImportacionRechazada(
@@ -575,8 +581,16 @@ def _citar(termino: str, notas: str) -> str:
     return f"{termino}\n{notas}" if notas else termino
 
 
-def _unidad(vq: dict[str, Any]) -> str:
+def _unidad(vq: dict[str, Any]) -> str | None:
+    """La unidad declarada, o None si la hoja no trae ninguna.
+
+    None no se completa con la unidad habitual del analito: un protocolo que
+    declara unidad no aplica ningún tramo a un valor sin ella
+    (`Signo.evaluar_valor`), y eso es lo que se quiere.
+    """
     system = vq.get("system")
+    if system is None and vq.get("code") is None and vq.get("unit") is None:
+        return None
     code = vq.get("code")
     unit = vq.get("unit")
     if system not in (None, S.UCUM):
@@ -591,7 +605,7 @@ def _unidad(vq: dict[str, Any]) -> str:
         raise ImportacionRechazada("La unidad UCUM no trae code.")
     elegido = code or unit
     if not isinstance(elegido, str) or not elegido:
-        raise ImportacionRechazada("Un valor numérico no trae unidad.")
+        raise ImportacionRechazada("La unidad declarada está vacía.")
     return elegido
 
 
@@ -756,17 +770,99 @@ def _status_obs(obs: dict[str, Any]) -> str:
     return str(status)
 
 
-def _rechazar_extras_obs(obs: dict[str, Any]) -> None:
-    sobran = _OBS_EXTRA.intersection(obs)
+def _rechazar_extras_obs(obs: dict[str, Any], *, edad: bool = False) -> None:
+    sobran = set(_OBS_EXTRA.intersection(obs))
+    if edad and "component" in sobran:
+        # La hoja escribe «N años M meses»: el componente de meses se revisa
+        # y se acepta, sin cambiar los años enteros que van a la ficha.
+        _meses_de_edad(obs)
+        sobran.discard("component")
     if sobran:
         lista = ", ".join(sorted(sobran))
         raise ImportacionRechazada(
             f"Una Observation trae elementos que este importador no guarda ({lista})."
         )
-    if obs.get("dataAbsentReason") is not None:
+    if obs.get("dataAbsentReason") is not None and any(
+        clave.startswith("value") and obs.get(clave) is not None for clave in obs
+    ):
         raise ImportacionRechazada(
-            "Una Observation declara el valor ausente; no se inventa uno."
+            "Una Observation trae valor y a la vez lo declara ausente; no se elige."
         )
+
+
+def _meses_de_edad(obs: dict[str, Any]) -> int:
+    """Los meses que acompañan a los años de una edad.
+
+    Sólo se acepta un componente en UCUM `mo`, entero, de 0 a 11, junto a una
+    edad de al menos un año. Con 0 años los meses son la edad entera, y
+    guardar 0 años en la ficha la falsearía: eso se rechaza.
+    """
+    componentes = obs.get("component")
+    if not isinstance(componentes, list) or len(componentes) != 1:
+        raise ImportacionRechazada("La edad trae más de un componente; no se elige.")
+    comp = componentes[0]
+    vq = comp.get("valueQuantity") if isinstance(comp, dict) else None
+    if not isinstance(vq, dict) or vq.get("comparator") or _unidad(vq) != "mo":
+        raise ImportacionRechazada("El componente de la edad no son meses (UCUM mo).")
+    meses = vq.get("value")
+    if (
+        isinstance(meses, bool)
+        or not isinstance(meses, (int, float))
+        or not float(meses).is_integer()
+        or not 0 <= meses < 12
+    ):
+        raise ImportacionRechazada("Los meses de la edad no son un entero de 0 a 11.")
+    anios = (obs.get("valueQuantity") or {}).get("value")
+    if not isinstance(anios, (int, float)) or isinstance(anios, bool) or anios < 1:
+        raise ImportacionRechazada(
+            "Una edad de menos de un año trae los meses aparte; no se guarda como 0 años."
+        )
+    return int(meses)
+
+
+def _sin_resultado(obs: dict[str, Any]) -> str | None:
+    """Por qué una Observation no trae valor, o None si lo trae.
+
+    Un laboratorio sin valor se guarda como pedido sin resultado: no se le
+    pone un valor ni se descarta. El motivo declarado (dataAbsentReason) se
+    copia tal cual.
+    """
+    if any(clave.startswith("value") and obs.get(clave) is not None for clave in obs):
+        return None
+    ausente = obs.get("dataAbsentReason")
+    if ausente is None:
+        return "La hoja no trae resultado."
+    if not isinstance(ausente, dict):
+        raise ImportacionRechazada("dataAbsentReason no es un código.")
+    codigo, _, texto = _etiqueta_o_codigo(ausente)
+    return f"La hoja declara el resultado ausente ({texto or codigo})."
+
+
+def _etiqueta_o_codigo(cc: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
+    """Como `_etiqueta`, pero un código sin texto se devuelve como código.
+
+    Sirve para códigos administrativos (motivo de ausencia, actividad de una
+    Provenance), no para términos clínicos: ahí un code sin nombre se rechaza.
+    """
+    codings = cc.get("coding") or []
+    if isinstance(cc.get("text"), str) or (
+        isinstance(codings, list)
+        and len(codings) == 1
+        and isinstance(codings[0], dict)
+        and isinstance(codings[0].get("display"), str)
+    ):
+        return _etiqueta(cc)
+    if (
+        not isinstance(codings, list)
+        or len(codings) != 1
+        or not isinstance(codings[0], dict)
+        or not isinstance(codings[0].get("code"), str)
+        or not isinstance(codings[0].get("system"), str)
+    ):
+        raise ImportacionRechazada(
+            "Un código administrativo no trae un solo coding legible."
+        )
+    return str(codings[0]["code"]), str(codings[0]["system"]), None
 
 
 def _fecha_obs(obs: dict[str, Any]) -> str | None:
@@ -819,13 +915,20 @@ def _valor_lab(obs: dict[str, Any]) -> tuple[float | None, str | None, str | Non
         return None, None, texto
     if presentes == ["valueQuantity"] and isinstance(obs.get("valueQuantity"), dict):
         vq = obs["valueQuantity"]
-        if vq.get("comparator"):
-            raise ImportacionRechazada(
-                "Una Observation trae comparator; no se guarda el número como exacto."
-            )
         numero = vq.get("value")
         if isinstance(numero, bool) or not isinstance(numero, (int, float)):
             raise ImportacionRechazada("El valor numérico no es un número.")
+        comparador = vq.get("comparator")
+        if comparador is not None:
+            # «<0.5» no es 0.5: no va a la columna numérica, que se lee como
+            # exacta. Se conserva entero como texto, con el signo y la unidad.
+            if comparador not in {"<", "<=", ">=", ">"}:
+                raise ImportacionRechazada(
+                    "El comparator de una Observation no se reconoce."
+                )
+            unidad = _unidad(vq)
+            texto = f"{comparador}{numero:g}" + (f" {unidad}" if unidad else "")
+            return None, None, texto
         return float(numero), _unidad(vq), None
     if len(presentes) > 1:
         raise ImportacionRechazada("Una Observation trae más de un value[x].")
@@ -1024,7 +1127,7 @@ def _preparar(datos: dict[str, Any], ahora: str) -> _Plan:
             )
             continue
         if tipo == "Observation":
-            _rechazar_extras_obs(recurso)
+            _rechazar_extras_obs(recurso, edad=_es_edad(recurso))
             if _es_edad(recurso):
                 codings = recurso["code"]["coding"]
                 if not isinstance(codings, list) or len(codings) != 1:
@@ -1071,14 +1174,19 @@ def _infon_lab(
     codigo, sistema, texto = _etiqueta(code)
     status = _status_obs(obs)
     estado, razon = _razon_obs(status)
-    valor, unidad, valor_texto = (
-        (None, None, None) if status in _OBS_RUIDO else _valor_lab(obs)
-    )
-    if status in _OBS_RUIDO and any(
-        clave.startswith("value") and obs.get(clave) is not None for clave in obs
-    ):
+    criterio = "laboratorio"
+    sin_resultado = _sin_resultado(obs)
+    if sin_resultado is not None:
+        # Pedido sin resultado: ni valor ni texto, y un criterio propio para
+        # que nadie lo lea como un resultado.
+        valor, unidad, valor_texto = None, None, None
+        criterio = "laboratorio-sin-resultado"
+        razon = f"{razon} {sin_resultado}"
+    else:
         # Un resultado anulado puede traer el valor: se guarda, marcado RUIDO.
         valor, unidad, valor_texto = _valor_lab(obs)
+        if valor is not None and unidad is None:
+            razon = f"{razon} La hoja no declara la unidad; no se supone ninguna."
     fecha = _fecha_obs(obs)
     return _Infon(
         rec,
@@ -1088,7 +1196,7 @@ def _infon_lab(
         codigo,
         sistema,
         "presente",
-        "laboratorio",
+        criterio,
         estado,
         valor,
         unidad,
@@ -1111,12 +1219,22 @@ def _infon_condicion(
     codigo, sistema, texto = _etiqueta(code)
     categoria = _categoria(cond)
     clave = _clave_de(cond, indice, obligatoria=categoria == "encounter-diagnosis")
-    clinico = _clinical(cond)
     verificacion = _verification(cond)
     estado = "RUIDO" if verificacion == "entered-in-error" else "ALERTA"
     razon = RAZON_BASE
     if verificacion == "entered-in-error":
         razon = f"{RAZON_BASE} verificationStatus=entered-in-error."
+    criterio = "antecedente" if categoria == "problem-list-item" else "diagnostico-activo"
+    if cond.get("clinicalStatus") is None and categoria == "problem-list-item":
+        # La hoja lista el antecedente sin decir si sigue activo o se
+        # resolvió. Se guarda como mencionado, con un criterio propio:
+        # `_reconstruir_antecedentes` sólo lee `antecedente`, así que no entra
+        # en la ficha que lee Bayes. No se supone activo ni resuelto.
+        clinico = None
+        criterio = "antecedente-sin-estado"
+        razon = f"{razon} La hoja no declara si el antecedente está activo o resuelto."
+    else:
+        clinico = _clinical(cond)
     return _Infon(
         rec,
         pseudo,
@@ -1124,8 +1242,8 @@ def _infon_condicion(
         texto,
         codigo,
         sistema,
-        "presente" if clinico in _PRESENTE else "ausente",
-        "antecedente" if categoria == "problem-list-item" else "diagnostico-activo",
+        "presente" if clinico is None or clinico in _PRESENTE else "ausente",
+        criterio,
         estado,
         None,
         None,
@@ -1269,7 +1387,9 @@ def _procedencia(
             )
     actividad = None
     if isinstance(prov.get("activity"), dict):
-        _, _, actividad = _etiqueta(prov["activity"])
+        codigo, sistema, texto = _etiqueta_o_codigo(prov["activity"])
+        # Una actividad sin texto se guarda como el código tal cual.
+        actividad = texto or f"{sistema}|{codigo}"
     registrado = prov.get("recorded")
     if not isinstance(registrado, str):
         raise ImportacionRechazada("Una Provenance no trae recorded.")
