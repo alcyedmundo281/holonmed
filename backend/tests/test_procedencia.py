@@ -86,6 +86,14 @@ def test_a_la_consulta_no_se_le_elige_por_ella():
     assert clasificar_por_defecto(OrigenTic.OTRO) is None
 
 
+def test_la_bitacora_no_recibe_procedencia_por_defecto():
+    """El censo no dice quién vio el dato. Concederle objetivo lo afirmaría."""
+    for procedencia in Procedencia:
+        assert not admite(OrigenTic.BITACORA, procedencia)
+    assert "sin declarar" in motivo_del_rechazo(OrigenTic.BITACORA, Procedencia.OBJETIVO)
+    assert clasificar_por_defecto(OrigenTic.BITACORA) is None
+
+
 def test_la_tabla_cubre_todos_los_actores():
     """Un actor nuevo sin fila entraría con el conjunto vacío y se notaría.
 

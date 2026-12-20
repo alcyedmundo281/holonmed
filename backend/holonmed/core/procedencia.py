@@ -71,6 +71,10 @@ PERMITIDAS: dict[OrigenTic, frozenset[Procedencia]] = {
     OrigenTic.ENFERMERIA: frozenset({Procedencia.SUBJETIVO, Procedencia.OBJETIVO}),
     # HolonMed no observa ni refiere: deduce.
     OrigenTic.HOLONMED: frozenset({Procedencia.DERIVADO}),
+    # La bitácora no pasa por esta tabla para aseverar. El importador guarda
+    # procedencia sin_declarar: el bundle no dice quién vio el dato, y
+    # conceder objetivo afirmaría que aquí se midió.
+    OrigenTic.BITACORA: frozenset(),
     # `otro` no declara nada de sí mismo, así que no se le concede nada:
     # ante un origen que no sabemos leer, el sistema se detiene en vez de
     # suponer el caso más permisivo.
@@ -104,6 +108,12 @@ def motivo_del_rechazo(origen: OrigenTic, procedencia: Procedencia) -> str:
             "HolonMed no observa ni refiere: deduce. Lo que introduzca es "
             "derivado, y tiene que decir de qué se sigue. Presentarlo como "
             "observado sería afirmar haber visto algo."
+        )
+    if origen is OrigenTic.BITACORA:
+        return (
+            "La bitácora de censo no asevera por esta regla: el dato queda "
+            "con procedencia sin declarar, porque el bundle no dice quién lo "
+            "vio. No se le concede una procedencia por defecto."
         )
     if origen is OrigenTic.OTRO:
         return (
