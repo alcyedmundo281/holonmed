@@ -308,6 +308,9 @@ CREATE TABLE IF NOT EXISTS infon (
     -- NOT NULL.
     fecha_clinica     TEXT,
     valor_texto       TEXT,            -- valueString; no se convierte a número
+    -- `Condition.verificationStatus` de lo importado, tal cual. NULL si la
+    -- hoja no lo trae: no se supone confirmado.
+    verificacion      TEXT,
     poblacion         TEXT,            -- estrato poblacional o analítico
     derivado_de       TEXT,            -- JSON: términos que lo satisfacen
     criterio          TEXT,            -- criterio de clasificación que lo produjo
@@ -440,7 +443,8 @@ CREATE TABLE IF NOT EXISTS auditoria_importacion (
     motivo       TEXT,
     aprobado_por TEXT,
     creada       TEXT NOT NULL,
-    entregada    TEXT
+    entregada    TEXT,
+    operacion    TEXT NOT NULL DEFAULT 'importar-fhir'
 );
 
 -- Lo que un actor hizo. `orden_id` nulo mientras no se concilie, o si
