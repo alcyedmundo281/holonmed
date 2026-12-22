@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 
 from ..config import Settings, get_settings
-from ..llm import LLMUnavailable, OllamaClient
+from ..llm import ClienteLLM, LLMUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ Análisis en UNA frase de menos de 200 caracteres:
 class ClinicalVerifier:
     """Valida hallazgos contra los criterios del protocolo activo."""
 
-    def __init__(self, llm: OllamaClient, settings: Settings | None = None):
+    def __init__(self, llm: ClienteLLM, settings: Settings | None = None):
         self.llm = llm
         self.settings = settings or get_settings()
 

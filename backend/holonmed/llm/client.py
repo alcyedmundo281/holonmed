@@ -1,9 +1,8 @@
 """Cliente único de LLM.
 
-Los dos proyectos originales hablaban con Ollama de dos formas distintas
-(la librería `ollama` síncrona y llamadas `httpx` crudas a `/api/generate`).
-Aquí hay una sola puerta: async, con timeouts explícitos, parseo defensivo
-de JSON y temperatura fijada por configuración.
+Una sola puerta hacia LM Studio, por su API compatible con OpenAI: async, con
+timeouts explícitos, parseo defensivo de JSON y temperatura fijada por
+configuración.
 
 Todo el procesamiento ocurre en local. Ninguna narrativa clínica sale de
 la máquina.
@@ -22,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class LLMUnavailable(RuntimeError):
-    """Ollama no responde. El pipeline debe degradar, no inventar."""
+    """El servidor de modelos no responde. El pipeline debe degradar, no inventar."""
 
 
 def extraer_json(texto: str) -> dict[str, Any]:
@@ -62,14 +61,14 @@ def extraer_json(texto: str) -> dict[str, Any]:
     return {}
 
 
-class OllamaClient:
-    """Envoltorio async sobre la API de Ollama."""
+class ClienteLLM:
+    """Envoltorio async sobre la API local de LM Studio."""
 
     def __init__(self, settings: Settings | None = None):
         self.settings = settings or get_settings()
         self._client: httpx.AsyncClient | None = None
 
-    async def __aenter__(self) -> "OllamaClient":
+    async def __aenter__(self) -> "ClienteLLM":
         self._ensure_client()
         return self
 
@@ -86,14 +85,6 @@ class OllamaClient:
             self._client = httpx.AsyncClient(base_url=self.settings.llm_host)
         return self._client
 
-    @property
-    def _openai(self) -> bool:
-        return self.settings.llm_backend == "openai"
-
-    @property
-    def _ruta_modelos(self) -> str:
-        return "/v1/models" if self._openai else "/api/tags"
-
     async def inventario(self) -> tuple[bool, list[str] | None]:
         """Una sola consulta: (¿responde?, modelos que ofrece).
 
@@ -102,18 +93,17 @@ class OllamaClient:
         qué hay» con «no hay ninguno».
         """
         try:
-            res = await self._ensure_client().get(self._ruta_modelos, timeout=5.0)
+            res = await self._ensure_client().get("/v1/models", timeout=5.0)
         except httpx.HTTPError:
             return False, None
         if res.status_code != 200:
             return False, None
 
-        clave, campo = ("data", "id") if self._openai else ("models", "name")
         try:
-            entradas = res.json()[clave]
+            entradas = res.json()["data"]
             if not isinstance(entradas, list):
                 return True, None
-            nombres = [entrada[campo] for entrada in entradas]
+            nombres = [entrada["id"] for entrada in entradas]
         except (KeyError, TypeError, ValueError):
             return True, None
         if not all(isinstance(nombre, str) for nombre in nombres):
@@ -134,60 +124,15 @@ class OllamaClient:
         prompt: str,
         *,
         model: str | None = None,
-        formato_json: bool = False,
         timeout: float | None = None,
-        num_ctx: int = 4096,
         temperature: float | None = None,
     ) -> str:
-        """Completado de texto plano. Devuelve la respuesta cruda."""
-        if self._openai:
-            return await self._generar_openai(
-                prompt,
-                model=model,
-                timeout=timeout,
-                temperature=temperature,
-            )
-        payload: dict[str, Any] = {
-            "model": model or self.settings.model_clinical,
-            "prompt": prompt,
-            "stream": False,
-            "options": {
-                "temperature": (
-                    temperature if temperature is not None else self.settings.temperature
-                ),
-                "num_ctx": num_ctx,
-            },
-        }
-        if formato_json:
-            payload["format"] = "json"
+        """Completado de texto plano. Devuelve la respuesta cruda.
 
-        try:
-            res = await self._ensure_client().post(
-                "/api/generate",
-                json=payload,
-                timeout=timeout or self.settings.llm_timeout_slow,
-            )
-            res.raise_for_status()
-            return res.json().get("response", "")
-        except httpx.HTTPError as exc:
-            raise LLMUnavailable(
-                f"Ollama no respondió en {self.settings.ollama_host}: {exc}"
-            ) from exc
-
-    async def _generar_openai(
-        self,
-        prompt: str,
-        *,
-        model: str | None,
-        timeout: float | None,
-        temperature: float | None,
-    ) -> str:
-        """Backend compatible con OpenAI (llama.cpp, LM Studio).
-
-        No se fuerza `response_format`: LM Studio rechaza `json_object` y no
-        todos los servidores lo honran. El JSON lo rescata `extraer_json`, que
-        devuelve `{}` y no una suposición cuando el modelo no lo entrega. El
-        contexto (`num_ctx`) lo fija el servidor al arrancar, no cada petición.
+        No se fuerza `response_format`: LM Studio rechaza `json_object`. El
+        JSON lo rescata `extraer_json`, que devuelve `{}` y no una suposición
+        cuando el modelo no lo entrega. El contexto lo fija el servidor al
+        cargar el modelo, no cada petición.
         """
         payload: dict[str, Any] = {
             "model": model or self.settings.model_clinical,
@@ -217,16 +162,9 @@ class OllamaClient:
         *,
         model: str | None = None,
         timeout: float | None = None,
-        num_ctx: int = 4096,
     ) -> dict[str, Any]:
-        """Completado forzado a JSON, ya parseado y saneado."""
-        raw = await self.generar(
-            prompt,
-            model=model,
-            formato_json=True,
-            timeout=timeout,
-            num_ctx=num_ctx,
-        )
+        """Completado cuyo JSON se devuelve ya parseado y saneado."""
+        raw = await self.generar(prompt, model=model, timeout=timeout)
         return extraer_json(raw)
 
     async def elegir_opcion(
@@ -239,8 +177,8 @@ class OllamaClient:
     ) -> str:
         """Clasificación de opción cerrada, con red de seguridad.
 
-        Si el modelo divaga, alucina una opción inexistente o Ollama está
-        caído, se devuelve `defecto`. Un clasificador nunca debe abrir la
+        Si el modelo divaga, alucina una opción inexistente o el servidor
+        está caído, se devuelve `defecto`. Un clasificador nunca debe abrir la
         puerta a valores fuera del conjunto.
         """
         try:

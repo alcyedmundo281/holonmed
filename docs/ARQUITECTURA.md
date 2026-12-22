@@ -394,8 +394,15 @@ validador está rechazando de más. La línea de tiempo consultable filtra por
 
 ## El cliente LLM
 
-Una sola puerta hacia Ollama, async, con timeouts explícitos y temperatura
-fijada por configuración (0 por defecto — en clínica no se sube).
+Una sola puerta hacia LM Studio, async, con timeouts explícitos y temperatura
+fijada por configuración (0 por defecto — en clínica no se sube: dos
+ejecuciones sobre la misma nota deben dar el mismo resultado, o la auditoría
+posterior no significa nada).
+
+En LM Studio, carga el modelo con 8192 tokens de contexto y **sin prompt de
+sistema propio**: cada capa del pipeline inyecta el suyo y son incompatibles
+entre sí. Uno del tipo «cumple siempre y responde del todo» empuja justo hacia
+el falso positivo que el validador intenta evitar.
 
 El parseo es defensivo por necesidad: los modelos locales envuelven el JSON
 en vallas markdown, lo preceden de charla o lo cierran mal. `extraer_json`

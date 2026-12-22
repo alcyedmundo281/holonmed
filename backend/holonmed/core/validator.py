@@ -17,7 +17,7 @@ import logging
 from dataclasses import dataclass
 
 from ..config import Settings, get_settings
-from ..llm import LLMUnavailable, OllamaClient
+from ..llm import ClienteLLM, LLMUnavailable
 from .terminology import Candidato, TerminologyIndex
 
 logger = logging.getLogger(__name__)
@@ -130,7 +130,7 @@ class OntologyValidator:
     def __init__(
         self,
         index: TerminologyIndex,
-        llm: OllamaClient,
+        llm: ClienteLLM,
         settings: Settings | None = None,
     ):
         self.index = index

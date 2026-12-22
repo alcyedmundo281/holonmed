@@ -21,7 +21,7 @@ import logging
 from collections.abc import Sequence
 
 from ..config import Settings, get_settings
-from ..llm import LLMUnavailable, OllamaClient
+from ..llm import ClienteLLM, LLMUnavailable
 from ..models import (
     CandidataAbductiva,
     EstadoInfon,
@@ -311,7 +311,7 @@ class CrystallizationPipeline:
 
     def __init__(
         self,
-        llm: OllamaClient,
+        llm: ClienteLLM,
         skills: SkillManager,
         validador: OntologyValidator,
         verificador: ClinicalVerifier,
@@ -981,7 +981,6 @@ class CrystallizationPipeline:
                 f"{prompt}\n\nNARRATIVA CLÍNICA:\n{texto}\n\nJSON:",
                 model=self.settings.model_clinical,
                 timeout=self.settings.llm_timeout_slow,
-                num_ctx=8192,
             )
         except LLMUnavailable as exc:
             logger.error("Extracción imposible: %s", exc)

@@ -41,7 +41,7 @@ from ..facturacion import (
 )
 from ..fhir.almacen import AlmacenFHIR
 from ..fhir.sesion import RegistroSesiones
-from ..llm import OllamaClient
+from ..llm import ClienteLLM
 from ..models import (
     PropuestaCita,
     PropuestaPaciente,
@@ -61,7 +61,7 @@ class AppContext:
     def __init__(self, settings: Settings | None = None):
         self.settings = settings or get_settings()
 
-        self.llm = OllamaClient(self.settings)
+        self.llm = ClienteLLM(self.settings)
         self.database = Database(self.settings.db_path)
 
         self.grafo = GraphRepo(self.database)

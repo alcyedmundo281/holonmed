@@ -74,7 +74,7 @@ Convierte narrativa clínica libre en **infones**: hallazgos atómicos
 normalizados contra un vocabulario controlado y auditados en tres capas
 antes de entrar en la historia del paciente.
 
-Todo el procesamiento ocurre en local: Ollama para el razonamiento y
+Todo el procesamiento ocurre en local: LM Studio para el razonamiento y
 SQLite embebido para los datos. Ninguna narrativa clínica sale de la
 máquina.
 
@@ -146,11 +146,9 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             responde=responde,
             modelos=modelos,
             requeridos=[settings.model_clinical, settings.model_router],
-            backend=settings.llm_backend,
         )
 
         estado["llm"] = {
-            "backend": settings.llm_backend,
             "estado": diagnostico.estado,
             "host": settings.llm_host,
             "disponible": responde,

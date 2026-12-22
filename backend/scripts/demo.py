@@ -47,7 +47,6 @@ def configurar(directorio: Path, modelo: str, lm_host: str, *, tutorial: bool) -
     os.environ.update(
         {
             "HOLONMED_MODO_DEMO": "true" if tutorial else "false",
-            "HOLONMED_LLM_BACKEND": "openai",
             "HOLONMED_OPENAI_HOST": lm_host,
             "HOLONMED_MODEL_CLINICAL": modelo,
             "HOLONMED_MODEL_ROUTER": modelo,
@@ -58,9 +57,9 @@ def configurar(directorio: Path, modelo: str, lm_host: str, *, tutorial: bool) -
 
 
 async def modelos_servidos() -> list[str]:
-    from holonmed.llm.client import OllamaClient
+    from holonmed.llm.client import ClienteLLM
 
-    async with OllamaClient() as cliente:
+    async with ClienteLLM() as cliente:
         return await cliente.modelos_disponibles()
 
 

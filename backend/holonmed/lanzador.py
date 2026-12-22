@@ -18,23 +18,13 @@ import sys
 import time
 import urllib.request
 import webbrowser
-from collections.abc import MutableMapping
 
 from .config import RAIZ, Settings
 from .core.estado_llm import diagnosticar_modelo
-from .llm.client import OllamaClient
+from .llm.client import ClienteLLM
 
 FRONTEND = RAIZ.parent / "frontend"
 VITE = FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"
-
-#: La configuración de LM Studio que documenta AGENTS.md. El router usa el
-#: mismo modelo, que es el único que allí se declara.
-LM_STUDIO = {
-    "HOLONMED_LLM_BACKEND": "openai",
-    "HOLONMED_OPENAI_HOST": "http://127.0.0.1:1234",
-    "HOLONMED_MODEL_CLINICAL": "medgemma-1.5-4b-it",
-    "HOLONMED_MODEL_ROUTER": "medgemma-1.5-4b-it",
-}
 
 # Sin proxy: un HTTP_PROXY del sistema no debe interponerse con 127.0.0.1.
 _HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -42,19 +32,6 @@ _HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 class Falta(RuntimeError):
     """Algo impide arrancar. El mensaje dice qué y cómo se arregla."""
-
-
-def usar_lm_studio(settings: Settings, entorno: MutableMapping[str, str]) -> bool:
-    """Si la configuración no apunta ya a LM Studio, la fija para este proceso.
-
-    Con `llm_backend=openai` se respeta entera la del usuario. En otro caso
-    los nombres de modelo son de Ollama y no sirven en LM Studio, así que se
-    sustituyen los cuatro valores. No se escribe ningún archivo.
-    """
-    if settings.llm_backend == "openai":
-        return False
-    entorno.update(LM_STUDIO)
-    return True
 
 
 def puerto_ocupado(puerto: int) -> bool:
@@ -77,13 +54,12 @@ def puerto_ocupado(puerto: int) -> bool:
 
 
 async def comprobar_modelo(settings: Settings) -> None:
-    async with OllamaClient(settings) as llm:
+    async with ClienteLLM(settings) as llm:
         responde, modelos = await llm.inventario()
     diagnostico = diagnosticar_modelo(
         responde=responde,
         modelos=modelos,
         requeridos=[settings.model_clinical, settings.model_router],
-        backend=settings.llm_backend,
     )
     host = settings.llm_host
     if diagnostico.estado == "sin_conexion":
@@ -160,12 +136,6 @@ def _detener(procesos: list[subprocess.Popen]) -> None:
 
 def arrancar(args: argparse.Namespace) -> None:
     print("Comprobando requisitos...", flush=True)
-    if usar_lm_studio(Settings(), os.environ):
-        print(
-            "  La configuración no apunta a LM Studio: en esta ventana se usa "
-            f"{LM_STUDIO['HOLONMED_OPENAI_HOST']} con {LM_STUDIO['HOLONMED_MODEL_CLINICAL']}.",
-            flush=True,
-        )
     settings = Settings()
     node = comprobar_frontend()
     comprobar_puertos({"backend": args.puerto_backend, "frontend": args.puerto_frontend})

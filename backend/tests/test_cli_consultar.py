@@ -18,7 +18,6 @@ def _servidor(modelos: list[str]):
 
 @pytest.fixture
 def con_servidor(monkeypatch):
-    monkeypatch.setenv("HOLONMED_LLM_BACKEND", "openai")
     monkeypatch.setenv("HOLONMED_MODEL_CLINICAL", "medgemma")
     cli.get_settings.cache_clear()
     original = httpx.AsyncClient

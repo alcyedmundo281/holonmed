@@ -69,22 +69,19 @@ async def _check() -> int:
 
     print("\nHolonMed — comprobación del entorno\n" + "=" * 46)
 
-    print(
-        marca(llm_ok)
-        + f"Servidor de modelos ({settings.llm_backend}) en {settings.llm_host}"
-    )
+    print(marca(llm_ok) + f"Servidor de modelos (LM Studio) en {settings.llm_host}")
     if llm_ok:
-        print(f"        modelos instalados: {', '.join(modelos) or 'ninguno'}")
+        print(f"        modelos disponibles: {', '.join(modelos) or 'ninguno'}")
         for etiqueta, modelo in (
             ("clínico", settings.model_clinical),
             ("router", settings.model_router),
         ):
-            presente = any(m.split(":")[0] == modelo.split(":")[0] for m in modelos)
+            presente = modelo in modelos
             print(marca(presente) + f"modelo {etiqueta}: {modelo}")
             if not presente:
-                print(f"        falta: ollama pull {modelo}")
+                print(f"        falta: lms load {modelo}")
     else:
-        print("        arranca Ollama con: ollama serve")
+        print("        enciende LM Studio con: lms server start")
 
     vocab = estado["vocabulario"]
     print(marca(vocab["disponible"]) + "vocabulario clínico")
@@ -506,15 +503,15 @@ async def _consultar(prompt: str, modelo: str | None) -> int:
     ni escribe nada: devuelve texto y ya. Fallo cerrado: si el servidor no
     está o el modelo pedido no está cargado, se detiene y dice por qué.
     """
-    from .llm import LLMUnavailable, OllamaClient
+    from .llm import ClienteLLM, LLMUnavailable
 
     settings = get_settings()
     elegido = modelo or settings.model_clinical
-    async with OllamaClient(settings) as llm:
+    async with ClienteLLM(settings) as llm:
         disponibles = await llm.modelos_disponibles()
         if not disponibles:
             print(
-                f"Sin respuesta de {settings.llm_host} ({settings.llm_backend}).",
+                f"Sin respuesta de {settings.llm_host} (LM Studio).",
                 file=sys.stderr,
             )
             return 1

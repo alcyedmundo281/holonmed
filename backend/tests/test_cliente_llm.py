@@ -1,7 +1,7 @@
-"""Tests del backend compatible con OpenAI (llama.cpp, LM Studio).
+"""Tests del cliente de LM Studio.
 
 Sin red: se sustituye el transporte HTTP. Lo que se comprueba es el contrato
-de la puerta única: misma interfaz que con Ollama, y ante un servidor caído o
+de la puerta única: ante un servidor caído o
 una respuesta mal formada, `LLMUnavailable` o `{}` — nunca una suposición.
 """
 
@@ -11,28 +11,24 @@ import httpx
 import pytest
 
 from holonmed.config import Settings
-from holonmed.llm.client import LLMUnavailable, OllamaClient
+from holonmed.llm.client import ClienteLLM, LLMUnavailable
 
 
-def _cliente(handler, **ajustes) -> OllamaClient:
-    settings = Settings(llm_backend="openai", _env_file=None, **ajustes)
-    cliente = OllamaClient(settings)
+def _cliente(handler, **ajustes) -> ClienteLLM:
+    settings = Settings(_env_file=None, **ajustes)
+    cliente = ClienteLLM(settings)
     cliente._client = httpx.AsyncClient(
         base_url=settings.llm_host, transport=httpx.MockTransport(handler)
     )
     return cliente
 
 
-def test_el_host_sigue_al_backend():
-    assert Settings(_env_file=None).llm_host == "http://127.0.0.1:11434"
-    assert (
-        Settings(llm_backend="openai", _env_file=None).llm_host == "http://127.0.0.1:8080"
-    )
-
-
-def test_backend_desconocido_se_rechaza():
-    with pytest.raises(ValueError):
-        Settings(llm_backend="otro", _env_file=None)
+def test_por_defecto_apunta_a_lm_studio(monkeypatch):
+    for nombre in ("OPENAI_HOST", "MODEL_CLINICAL", "MODEL_ROUTER"):
+        monkeypatch.delenv(f"HOLONMED_{nombre}", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.llm_host == "http://127.0.0.1:1234"
+    assert settings.model_clinical == settings.model_router == "medgemma-1.5-4b-it"
 
 
 async def test_generar_usa_chat_completions_con_la_temperatura_configurada():

@@ -52,7 +52,7 @@ def test_una_lista_en_la_raiz_no_se_acepta():
 #
 # `crudo.get(clave, "")` no protege de un `null`: la clave existe, así que el
 # defecto no se aplica y `str(None)` da 'None' —cuatro caracteres, verdadera—.
-# Se vio corriendo contra Ollama real: un infón salió a pantalla como
+# Se vio corriendo contra un modelo real: un infón salió a pantalla como
 #
 #     [RUIDO    ] None [AUSENTE]
 #

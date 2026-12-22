@@ -50,7 +50,7 @@ jobs:
         run: mypy
 
       - name: Tests
-        # No requieren Ollama ni terminologías con licencia: el pipeline
+        # No requieren LM Studio ni terminologías con licencia: el pipeline
         # se ejercita con dobles y el almacén con una base temporal. Las que
         # leen el índice clonado arriba se saltan donde no está; aquí no:
         # con esta variable, ese salto rompe la build.

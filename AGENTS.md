@@ -44,8 +44,7 @@ puerta del sistema, sin scripts paralelos:
 python -m holonmed.cli consultar "<pregunta>" [--modelo medgemma-1.5-4b-it]
 ```
 
-Configuración local en `backend/.env` (ignorado por git): `HOLONMED_LLM_BACKEND=openai`,
-`HOLONMED_OPENAI_HOST=http://127.0.0.1:1234`, `HOLONMED_MODEL_CLINICAL=medgemma-1.5-4b-it`.
+Configuración local en `backend/.env` (ignorado por git): `HOLONMED_OPENAI_HOST=http://127.0.0.1:1234`, `HOLONMED_MODEL_CLINICAL=medgemma-1.5-4b-it`.
 El servidor se levanta sin abrir la interfaz: `lms server start` y `lms load medgemma-1.5-4b-it`.
 
 Reglas, que son las del contrato aplicadas a este canal:
