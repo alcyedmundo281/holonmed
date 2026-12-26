@@ -594,6 +594,17 @@ export interface Paciente {
   ultima_visita?: string | null;
 }
 
+/** Antecedente de la bitácora de censo: nadie lo validó y no cuenta en la probabilidad. */
+export interface AntecedenteImportado {
+  id: number;
+  termino: string;
+  criterio: 'antecedente' | 'antecedente-sin-estado';
+  polaridad: Polaridad;
+  /** `verificationStatus` tal cual lo trae la hoja; null si no lo trae. */
+  verificacion: string | null;
+  fecha_clinica: string | null;
+}
+
 export interface EntradaHistorial {
   id: string;
   fecha: string;

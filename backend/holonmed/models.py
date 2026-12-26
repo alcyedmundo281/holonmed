@@ -13,7 +13,7 @@ El vocabulario es deliberado y viene de la teoría que sostiene el sistema:
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -1179,6 +1179,18 @@ class HolonPaciente(BaseModel):
 
 
 # --- DTOs de la API ---------------------------------------------------
+
+
+class AntecedenteImportado(BaseModel):
+    """Un antecedente de la bitácora de censo. Nadie lo validó."""
+
+    id: int
+    termino: str
+    criterio: Literal["antecedente", "antecedente-sin-estado"]
+    polaridad: Polaridad
+    # `verificationStatus` tal cual lo trae la hoja; None si no lo trae.
+    verificacion: str | None
+    fecha_clinica: str | None
 
 
 class CrystallizeRequest(BaseModel):

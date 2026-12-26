@@ -15,6 +15,10 @@ nadie los validó, y marcarlos VALIDADO diría algo falso. La fecha clínica es
 NULL cuando la hoja no la trae. La idempotencia es la tabla `fhir_mapeo`:
 el mismo id FHIR actualiza la misma fila, y un `meta.lastUpdated` anterior
 no reescribe.
+
+`paciente.antecedentes` no se toca: es lo que alguien escribió en la ficha y lo
+que Bayes cuenta. Los antecedentes de la bitácora quedan en `infon`, sin
+validar, y se leen aparte.
 """
 
 from __future__ import annotations
@@ -277,6 +281,8 @@ class _Infon:
     fecha_clinica: str | None
     texto_origen: str
     razon: str
+    # `Condition.verificationStatus` tal cual; None si no viene o no aplica.
+    verificacion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1224,17 +1230,23 @@ def _infon_condicion(
     razon = RAZON_BASE
     if verificacion == "entered-in-error":
         razon = f"{RAZON_BASE} verificationStatus=entered-in-error."
+    elif verificacion == "refuted":
+        razon = (
+            f"{RAZON_BASE} verificationStatus=refuted: la hoja lo da por descartado; "
+            "se guarda como ausente."
+        )
     criterio = "antecedente" if categoria == "problem-list-item" else "diagnostico-activo"
     if cond.get("clinicalStatus") is None and categoria == "problem-list-item":
         # La hoja lista el antecedente sin decir si sigue activo o se
-        # resolvió. Se guarda como mencionado, con un criterio propio:
-        # `_reconstruir_antecedentes` sólo lee `antecedente`, así que no entra
-        # en la ficha que lee Bayes. No se supone activo ni resuelto.
+        # resolvió. Se guarda como mencionado, con un criterio propio. No se
+        # supone activo ni resuelto.
         clinico = None
         criterio = "antecedente-sin-estado"
         razon = f"{razon} La hoja no declara si el antecedente está activo o resuelto."
     else:
         clinico = _clinical(cond)
+    # Un diagnóstico descartado no está presente aunque el clinicalStatus lo diga.
+    presente = verificacion != "refuted" and (clinico is None or clinico in _PRESENTE)
     return _Infon(
         rec,
         pseudo,
@@ -1242,7 +1254,7 @@ def _infon_condicion(
         texto,
         codigo,
         sistema,
-        "presente" if clinico is None or clinico in _PRESENTE else "ausente",
+        "presente" if presente else "ausente",
         criterio,
         estado,
         None,
@@ -1251,6 +1263,7 @@ def _infon_condicion(
         _fecha_onset(cond),
         _citar(texto, _notas(cond)),
         razon,
+        verificacion,
     )
 
 
@@ -1512,8 +1525,6 @@ def _aplicar(
         _aplicar_alerta(cx, alerta, ahora, informe)
     for procedencia in plan.procedencias:
         _aplicar_procedencia(cx, procedencia, ahora, informe)
-    for paciente in plan.pacientes:
-        _reconstruir_antecedentes(cx, paciente.pseudonimo)
 
 
 def _aplicar_paciente(
@@ -1682,6 +1693,20 @@ def _momento_infon(fecha: str | None, ahora: str) -> tuple[str, str | None]:
     return fecha, fecha
 
 
+def _falta_verificacion(cx: sqlite3.Connection, plan: _Infon, fila: str | None) -> bool:
+    """Una fila importada antes de que existiera `infon.verificacion`.
+
+    El recurso no cambió, así que su huella coincide; sin esto, un `refuted`
+    ya importado seguiría como presente para siempre.
+    """
+    if plan.verificacion is None or fila is None:
+        return False
+    guardada = cx.execute(
+        "SELECT 1 FROM infon WHERE id = ? AND verificacion IS NULL", (int(fila),)
+    ).fetchone()
+    return guardada is not None
+
+
 def _aplicar_infon(
     cx: sqlite3.Connection,
     plan: _Infon,
@@ -1691,6 +1716,8 @@ def _aplicar_infon(
     tics: dict[str, str],
 ) -> None:
     accion, fila = _decidir(cx, plan.rec, "infon")
+    if accion == "sin_cambio" and _falta_verificacion(cx, plan, fila):
+        accion = "actualizado"
     informe.sumar(accion)
     informe.infones += 1
     if accion == "sin_cambio":
@@ -1719,6 +1746,7 @@ def _aplicar_infon(
         0,
         plan.razon,
         "bitacora",
+        plan.verificacion,
     )
     if fila is None and accion != "creado":
         raise ImportacionRechazada("El mapeo del infón no tiene fila.")
@@ -1728,8 +1756,8 @@ def _aplicar_infon(
                    tic_id, paciente_id, timestamp, texto_origen, termino_propuesto, termino,
                    polaridad, procedencia, criterio, valor, unidad, valor_texto, fecha_clinica,
                    codigo, sistema, estado, confianza, score_ontologico, score_logico,
-                   razon_auditoria, origen_skill
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   razon_auditoria, origen_skill, verificacion
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (int(tic), plan.pseudonimo, *valores[1:]),
         )
         _guardar_mapeo(cx, plan.rec, "infon", _id_nuevo(cursor), ahora)
@@ -1749,7 +1777,7 @@ def _aplicar_infon(
                polaridad = ?, procedencia = 'sin_declarar', criterio = ?, valor = ?, unidad = ?,
                valor_texto = ?, fecha_clinica = ?, codigo = ?, sistema = ?, estado = ?,
                confianza = 0, score_ontologico = 0, score_logico = 0,
-               razon_auditoria = ?, origen_skill = 'bitacora'
+               razon_auditoria = ?, origen_skill = 'bitacora', verificacion = ?
            WHERE id = ?""",
         (
             int(tic),
@@ -1767,6 +1795,7 @@ def _aplicar_infon(
             plan.sistema,
             plan.estado,
             plan.razon,
+            plan.verificacion,
             int(fila),
         ),
     )
@@ -1918,18 +1947,6 @@ def _aplicar_procedencia(
     _guardar_mapeo(cx, plan.rec, "procedencia_fhir", fila, ahora)
 
 
-def _reconstruir_antecedentes(cx: sqlite3.Connection, paciente_id: str) -> None:
-    filas = cx.execute(
-        """SELECT termino FROM infon
-            WHERE paciente_id = ? AND criterio = 'antecedente'
-              AND estado != 'RUIDO' AND polaridad = 'presente'
-            ORDER BY id""",
-        (paciente_id,),
-    ).fetchall()
-    texto = "; ".join(str(fila["termino"]) for fila in filas)
-    cx.execute("UPDATE paciente SET antecedentes = ? WHERE id = ?", (texto, paciente_id))
-
-
 def _encolar_en(
     cx: sqlite3.Connection,
     *,
@@ -1938,17 +1955,19 @@ def _encolar_en(
     motivo: str | None,
     aprobado_por: str | None,
     ahora: str,
+    operacion: str = "importar-fhir",
 ) -> None:
     cx.execute(
         """INSERT INTO auditoria_importacion
-               (exito, conteos, motivo, aprobado_por, creada)
-           VALUES (?, ?, ?, ?, ?)""",
+               (exito, conteos, motivo, aprobado_por, creada, operacion)
+           VALUES (?, ?, ?, ?, ?, ?)""",
         (
             int(exito),
             json.dumps(conteos, sort_keys=True),
             motivo,
             aprobado_por,
             ahora,
+            operacion,
         ),
     )
 
@@ -1976,6 +1995,7 @@ def _entregar(cx: sqlite3.Connection, almacen: AlmacenFHIR | None) -> int:
                 conteos={str(clave): int(valor) for clave, valor in conteos.items()},
                 motivo=fila["motivo"],
                 aprobado_por=fila["aprobado_por"],
+                operacion=fila["operacion"],
             )
         except (OSError, sqlite3.Error, FalloCerrado, TypeError, ValueError):
             pendientes += 1

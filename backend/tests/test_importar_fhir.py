@@ -271,7 +271,8 @@ def test_importacion_fresca(tmp_path):
     paciente = _filas(db, "SELECT * FROM paciente")[0]
     assert paciente["id"] == paciente["nombre"] == paciente["pseudonimo"] == "PA001"
     assert paciente["edad"] == 70 and paciente["sexo"] == "male"
-    assert paciente["antecedentes"] == "Antecedente sintetico"
+    # La ficha es de quien la escribe: la bitácora no la rellena.
+    assert paciente["antecedentes"] == ""
     assert _PROHIBIDO not in paciente["nombre"]
 
     claves = {fila["clave"]: fila for fila in _filas(db, "SELECT * FROM episodio")}
@@ -481,7 +482,7 @@ def test_una_base_anterior_recibe_las_columnas_del_censo(tmp_path):
     db = Database(ruta)
     assert "pseudonimo" in _columnas(db, "paciente")
     assert "clave" in _columnas(db, "episodio")
-    assert {"fecha_clinica", "valor_texto"} <= _columnas(db, "infon")
+    assert {"fecha_clinica", "valor_texto", "verificacion"} <= _columnas(db, "infon")
     assert "origen" in _columnas(db, "orden")
     tablas = {fila[0] for fila in db.conexion().execute("SELECT name FROM sqlite_master")}
     assert {
@@ -595,8 +596,7 @@ def test_un_antecedente_ausente_no_entra_en_la_ficha(tmp_path):
     )
     db, _, _ = _importar(tmp_path, datos)
     ficha = _filas(db, "SELECT antecedentes FROM paciente")[0]["antecedentes"]
-    assert ficha == "Antecedente sintetico"
-    assert "Alcoholismo" not in ficha
+    assert ficha == ""
     polaridad = _filas(db, "SELECT polaridad FROM infon WHERE codigo = 'factor-ausente'")[
         0
     ]
@@ -723,7 +723,7 @@ def test_la_hoja_real_entra_sin_inventar_nada(tmp_path):
     assert sin_estado["criterio"] == "antecedente-sin-estado"
     assert "activo o resuelto" in sin_estado["razon_auditoria"]
     ficha = uno("SELECT antecedentes, edad FROM paciente")
-    assert ficha["antecedentes"] == "Antecedente sintetico"
+    assert ficha["antecedentes"] == ""
     assert ficha["edad"] == 3
 
     sin_unidad = uno("SELECT * FROM infon WHERE codigo = '2160-0'")

@@ -357,6 +357,7 @@ class AlmacenFHIR:
         conteos: dict[str, int],
         motivo: str | None = None,
         aprobado_por: str | None = None,
+        operacion: str = "importar-fhir",
     ) -> None:
         """Audita una importación de censo. Sólo conteos: ningún dato clínico.
 
@@ -364,7 +365,7 @@ class AlmacenFHIR:
         detalle y no como `Practitioner`: el nombre no está autenticado.
         """
         detalle = {clave: str(valor) for clave, valor in sorted(conteos.items())}
-        detalle["operacion"] = "importar-fhir"
+        detalle["operacion"] = operacion
         if aprobado_por:
             detalle["aprobado_por"] = aprobado_por
         with self._cx() as cx:

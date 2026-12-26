@@ -26,7 +26,15 @@ from ..core.episodio import EstadoEpisodio, admite
 from ..core.holon import Documento, componer, conciliar
 from ..core.nota_soap import asignar_procedencia, construir_nota, procedencia_de
 from ..core.sintesis import formatear_fondo, sintetizar
-from ..models import EstadoInfon, HolonPaciente, Infon, OrigenTic, Polaridad, TipoNota
+from ..models import (
+    AntecedenteImportado,
+    EstadoInfon,
+    HolonPaciente,
+    Infon,
+    OrigenTic,
+    Polaridad,
+    TipoNota,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +164,12 @@ class Database:
         ("episodio", "clave", "TEXT"),
         ("infon", "fecha_clinica", "TEXT"),
         ("infon", "valor_texto", "TEXT"),
+        ("infon", "verificacion", "TEXT"),
+        (
+            "auditoria_importacion",
+            "operacion",
+            "TEXT NOT NULL DEFAULT 'importar-fhir'",
+        ),
         ("orden", "origen", "TEXT"),
         (
             "paciente",
@@ -475,6 +489,23 @@ class PacienteRepo:
             .fetchone()
         )
         return dict(fila) if fila else None
+
+    def antecedentes_importados(self, paciente_id: str) -> list[AntecedenteImportado]:
+        """Los antecedentes que trajo la bitácora, sin validar. Sólo lectura.
+
+        Van aparte de `paciente.antecedentes` a propósito: nadie los confirmó
+        y no cuentan en la probabilidad. Los anulados (RUIDO) no se devuelven.
+        """
+        filas = self._db.conexion().execute(
+            """SELECT id, termino, criterio, polaridad, verificacion, fecha_clinica
+               FROM infon
+               WHERE paciente_id = ? AND origen_skill = 'bitacora'
+                 AND criterio IN ('antecedente', 'antecedente-sin-estado')
+                 AND estado != 'RUIDO'
+               ORDER BY id""",
+            (paciente_id,),
+        )
+        return [AntecedenteImportado(**dict(fila)) for fila in filas]
 
     CAMPOS_EDITABLES = frozenset({"nombre", "edad", "sexo", "telefono", "antecedentes"})
 

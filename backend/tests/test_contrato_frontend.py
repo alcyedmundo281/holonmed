@@ -41,6 +41,7 @@ pytestmark = pytest.mark.skipif(
 # decisión que alguien tiene que tomar —no todo lo que existe viaja al
 # navegador— y una lista explícita obliga a tomarla.
 MODELOS = {
+    "AntecedenteImportado": m.AntecedenteImportado,
     "Infon": m.Infon,
     "InferenciaBayesiana": m.InferenciaBayesiana,
     "ComponenteAcoplamiento": m.ComponenteAcoplamiento,

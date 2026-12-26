@@ -11,6 +11,7 @@ from ...core.cita import PeticionInvalida
 from ...models import (
     Acoplamiento,
     AgrupacionDiagnostica,
+    AntecedenteImportado,
     CandidataAbductiva,
     CitaCreate,
     InferenciaBayesiana,
@@ -123,6 +124,20 @@ async def buscar(q: str, ctx: AppContext = Depends(get_context)):
     if not encontrado:
         raise HTTPException(404, f"Sin coincidencias para '{q}'")
     return encontrado
+
+
+@router.get(
+    "/pacientes/{paciente_id}/antecedentes-importados",
+    response_model=list[AntecedenteImportado],
+)
+async def antecedentes_importados(
+    paciente_id: str, response: Response, ctx: AppContext = Depends(get_context)
+) -> list[AntecedenteImportado]:
+    """Lo que trajo la bitácora, sin validar. No entra en la probabilidad."""
+    response.headers["Cache-Control"] = "no-store"
+    if ctx.pacientes.obtener(paciente_id) is None:
+        raise HTTPException(404, "Paciente no encontrado")
+    return ctx.pacientes.antecedentes_importados(paciente_id)
 
 
 @router.patch("/pacientes/{paciente_id}")

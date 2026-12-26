@@ -141,11 +141,18 @@ Un Bundle `type = collection` que viene de un exportador de censo se escribe en 
 | `Observation` LOINC `30525-0` | `paciente.edad` | Entero de años en UCUM `a`. No se redondea ni se convierte |
 | `Encounter` | `episodio.clave` = `PA###-E#` | `alcance_base = episodica`: un censo no es la base comprehensiva. `IMP` o `EMER` |
 | cama y área | `censo_ubicacion` | `episodio` no tiene columnas de ubicación. Una fila por episodio, referenciando el `Location` del bundle (`partOf` = área) |
-| `Condition` | `infon` | `encounter-diagnosis` o `problem-list-item`. `paciente.antecedentes` se reconstruye sólo con los antecedentes de polaridad presente: uno ausente seguiría en el infón, y meter su término en la ficha lo contaría Bayes como factor afirmado. `origen` del tic = `bitacora` |
+| `Condition` | `infon` | `encounter-diagnosis` o `problem-list-item`. `verificacion` guarda el `verificationStatus` tal cual, o NULL si no viene. `refuted` se guarda con polaridad ausente; `entered-in-error`, en `RUIDO`. `paciente.antecedentes` no se toca (ver abajo). `origen` del tic = `bitacora` |
 | `Observation` de laboratorio | `infon` | `valor` / `unidad` o `valor_texto`. `fecha_clinica` es `effectiveDateTime`, o NULL si no viene (la nota «sin fecha en la hoja» se conserva; no se inventa fecha). Un analito sin LOINC, con el CodeSystem `…/CodeSystem/bitacora`, se guarda igual, en `ALERTA` |
 | `MedicationRequest`, `ServiceRequest` | `orden` | `solicitante` y `origen` = `bitacora`. `prescriptor` queda vacío: el bundle no es una firma |
 | `Flag` | `alerta_paciente` | Texto y estado del flag, sin convertirlos en un veredicto |
 | `Provenance` | `procedencia_fhir` | Agente y objetivos tal como vienen, sin reconstruir un nombre |
+
+**Los antecedentes de la bitácora no entran en la ficha.** `paciente.antecedentes` es lo que escribió una persona, y Bayes lo cuenta como factor afirmado. Hasta esta corrección el importador lo reemplazaba en cada importación: borraba el texto manual y metía en la probabilidad previa antecedentes en `ALERTA`, incluso los `refuted` (con «Alcoholismo» importado, la previa de pancreatitis pasaba del 5 % al 12,8 %). Ahora quedan sólo en `infon` y se leen aparte:
+
+- `GET /api/pacientes/{id}/antecedentes-importados`, de sólo lectura, devuelve los de criterio `antecedente` y `antecedente-sin-estado` que no son `RUIDO`. Si el paciente no existe, 404.
+- La interfaz los enseña junto a la ficha en el bloque «De la bitácora, sin validar», con sus marcas: descartado, resuelto o inactivo, no confirmado, provisional, diferencial, sin estado. No cuentan en la probabilidad. Para que uno cuente, alguien lo escribe en la ficha.
+
+**Bases importadas antes de la corrección.** Las fichas conservan la copia que armó el importador viejo. `holonmed limpiar-fichas-importadas [--db ruta] [--dry-run] --aprobado-por <nombre>` se corre una vez, **antes de reimportar**: vacía la ficha sólo si es idéntica a esa lista; las demás las nombra por su seudónimo `PA###`, sin imprimir su texto, para revisarlas a mano. Es una sola transacción, `--dry-run` puede omitir el nombre, y la limpieza se audita en `auditoria_importacion` con `operacion = limpiar-fichas-importadas`. Reimportar después rellena `verificacion` en las filas antiguas aunque el recurso no haya cambiado; esas filas se cuentan como actualizadas.
 
 La idempotencia es `fhir_mapeo` (`fhir_id` → tabla y fila). La huella de un Encounter incluye las `Location` de las que cuelga, así que un cambio de cama o de área actualiza `censo_ubicacion` aunque el Encounter no cambie. Reimportar el mismo bundle no duplica. Si el contenido cambió, se actualiza esa fila; un `lastUpdated` más viejo rechaza el bundle entero.
 

@@ -8,6 +8,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AntecedentesImportados } from './components/AntecedentesImportados';
 import { ChatPanel } from './components/ChatPanel';
 import { CompetitionPanel } from './components/CompetitionPanel';
 import { ConceptGraph } from './components/ConceptGraph';
@@ -222,6 +223,9 @@ export default function App() {
                     </>
                   )}
                 </p>
+                {paciente && (
+                  <AntecedentesImportados key={paciente.id} paciente={paciente} />
+                )}
               </div>
 
               {tic && vista === 'consulta' && (

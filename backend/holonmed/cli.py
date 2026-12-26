@@ -7,6 +7,7 @@ como conviene depurar un validador: entrada de texto, salida legible.
     holonmed check
     holonmed tic "Paciente con amilasa 1200 y calcio 6.8"
     holonmed importar-fhir censo.json --db holonmed.db
+    holonmed limpiar-fichas-importadas --db holonmed.db --dry-run
 
 `tic` imprime las tres lecturas y en el orden en que se leen: primero el
 criterio contado —porque un veto retira la hipótesis y entonces no hay nada
@@ -593,6 +594,23 @@ def main(argv=None) -> int:
         help="Nombre declarado de quien aprueba. Obligatorio para escribir",
     )
 
+    p_limpiar = sub.add_parser(
+        "limpiar-fichas-importadas",
+        help="Vacía las fichas que rellenó el importador anterior. Una vez, "
+        "antes de reimportar",
+    )
+    p_limpiar.add_argument("--db", default=None, help="Ruta de la base SQLite")
+    p_limpiar.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Cuenta y lista, sin escribir",
+    )
+    p_limpiar.add_argument(
+        "--aprobado-por",
+        default=None,
+        help="Nombre declarado de quien aprueba. Obligatorio para escribir",
+    )
+
     p_skill = sub.add_parser("skills", help="Inspecciona los protocolos")
     p_skill.add_argument("--nombre", default=None)
     p_skill.add_argument(
@@ -623,6 +641,8 @@ def main(argv=None) -> int:
         return _base(args)
     if args.comando == "importar-fhir":
         return _importar_fhir(args)
+    if args.comando == "limpiar-fichas-importadas":
+        return _limpiar_fichas(args)
     return 1
 
 
@@ -642,6 +662,29 @@ def _importar_fhir(args) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     print(" ".join(f"{clave}={valor}" for clave, valor in informe.items()))
+    return 0
+
+
+def _limpiar_fichas(args) -> int:
+    """Imprime conteos y seudónimos. Nunca el texto de una ficha."""
+    from .fhir.importar import ImportacionRechazada
+    from .fhir.limpiar import limpiar_archivo
+
+    try:
+        informe = limpiar_archivo(
+            args.db, dry_run=args.dry_run, aprobado_por=args.aprobado_por
+        )
+    except ImportacionRechazada as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(
+        f"dry_run={int(args.dry_run)} vaciadas={informe.vaciadas} "
+        f"sin_tocar={len(informe.distintas)}"
+    )
+    if informe.distintas:
+        print("No coinciden con la lista importada; revisar a mano:")
+        for pseudonimo in informe.distintas:
+            print(f"  {pseudonimo}")
     return 0
 
 

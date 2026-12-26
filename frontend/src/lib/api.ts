@@ -1,4 +1,5 @@
 import type {
+  AntecedenteImportado,
   EntradaHistorial,
   Documento,
   Infon,
@@ -130,6 +131,9 @@ export const api = {
 
   expediente: (pacienteId: string) =>
     pedir<ExpedientePaciente>(`/api/pacientes/expediente.json?id=${q(pacienteId)}`),
+
+  antecedentesImportados: (pacienteId: string) =>
+    pedir<AntecedenteImportado[]>(`/api/pacientes/${q(pacienteId)}/antecedentes-importados`),
 
   crearPaciente: (datos: {
     nombre: string;
