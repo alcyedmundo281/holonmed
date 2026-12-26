@@ -28,7 +28,11 @@ def test_por_defecto_apunta_a_lm_studio(monkeypatch):
         monkeypatch.delenv(f"HOLONMED_{nombre}", raising=False)
     settings = Settings(_env_file=None)
     assert settings.llm_host == "http://127.0.0.1:1234"
-    assert settings.model_clinical == settings.model_router == "medgemma-1.5-4b-it"
+    assert (
+        settings.model_clinical
+        == settings.model_router
+        == "gemma-4-e4b-uncensored-hauhaucs-aggressive"
+    )
 
 
 async def test_generar_usa_chat_completions_con_la_temperatura_configurada():

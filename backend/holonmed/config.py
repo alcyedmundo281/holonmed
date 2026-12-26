@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     # El procesamiento es local: el servidor escucha en 127.0.0.1. Los
     # nombres de modelo son los ids que LM Studio lista en /v1/models.
     openai_host: str = "http://127.0.0.1:1234"
-    model_clinical: str = "medgemma-1.5-4b-it"
-    model_router: str = "medgemma-1.5-4b-it"
+    model_clinical: str = "gemma-4-e4b-uncensored-hauhaucs-aggressive"
+    model_router: str = "gemma-4-e4b-uncensored-hauhaucs-aggressive"
     temperature: float = 0.0
     llm_timeout_fast: float = 30.0
     llm_timeout_slow: float = 120.0

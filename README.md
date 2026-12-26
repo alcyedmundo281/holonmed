@@ -195,10 +195,10 @@ git clone https://github.com/alcyedmundo281/holonmed.git && cd holonmed
 cd backend && python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ```
 
-Descarga `medgemma-1.5-4b-it` desde LM Studio y luego:
+Descarga `gemma-4-e4b-uncensored-hauhaucs-aggressive` desde LM Studio y luego:
 
 ```bash
-lms server start && lms load medgemma-1.5-4b-it --context-length 8192
+lms server start && lms load gemma-4-e4b-uncensored-hauhaucs-aggressive --context-length 8192
 ```
 
 ```bash
