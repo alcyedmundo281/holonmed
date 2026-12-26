@@ -1,6 +1,6 @@
 """Tests del pipeline de cristalización con dobles de prueba.
 
-No se necesita Ollama ni ningún vocabulario cargado: se sustituyen el LLM y
+No se necesita LM Studio ni ningún vocabulario cargado: se sustituyen el LLM y
 el índice por dobles deterministas. Lo que se verifica es la máquina de
 estados del validador, que es donde vive la seguridad clínica del sistema.
 """
@@ -687,7 +687,7 @@ async def test_el_phi_previo_de_otra_hipotesis_no_contamina(entorno):
 #
 # `str(crudo.get(clave, ""))` no protege de un `null`: la clave existe, así
 # que el defecto no se aplica y `str(None)` da 'None' —cuatro caracteres,
-# verdadera—. Se vio corriendo contra Ollama real, y la suite no podía verlo
+# verdadera—. Se vio corriendo contra un modelo real, y la suite no podía verlo
 # porque ningún doble emitía `null`. Éste sí lo emite.
 
 EXTRACCION_CON_NULL = {

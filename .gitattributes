@@ -30,7 +30,6 @@
 # La excepcion: cmd.exe tropieza con las etiquetas de un .bat en LF.
 *.bat       text eol=crlf
 *.cff       text eol=lf
-*.Modelfile text eol=lf
 
 # Binarios: git no los toca ni intenta diferenciarlos. Casi todos están
 # además en .gitignore; la regla existe para el día que uno se versione a

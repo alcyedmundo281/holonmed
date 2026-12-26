@@ -10,7 +10,7 @@ python-multipart>=0.0.12
 pydantic>=2.9
 pydantic-settings>=2.6
 
-# --- Cliente LLM (Ollama por HTTP) ---
+# --- Cliente LLM (LM Studio por HTTP) ---
 httpx>=0.27
 
 # --- Motor terminológico ---

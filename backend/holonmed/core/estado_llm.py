@@ -26,33 +26,20 @@ class DiagnosticoModelo:
     faltantes: list[str]
 
 
-def _nombre_completo(modelo: str, backend: str) -> str:
-    """En Ollama, un nombre sin etiqueta significa `:latest` y nada más.
-
-    Comparar sólo lo anterior a los dos puntos daría por instalado
-    `gemma2:9b` teniendo `gemma2:2b`. En un servidor compatible con OpenAI
-    el identificador es opaco y se compara tal cual.
-    """
-    if backend == "ollama" and ":" not in modelo.rsplit("/", 1)[-1]:
-        return f"{modelo}:latest"
-    return modelo
-
-
 def diagnosticar_modelo(
     *,
     responde: bool,
     modelos: list[str] | None,
     requeridos: Iterable[str],
-    backend: str,
 ) -> DiagnosticoModelo:
-    """`modelos` es `None` si no se pudo leer la lista."""
+    """`modelos` es `None` si no se pudo leer la lista.
+
+    El identificador de un modelo es opaco: se compara tal cual.
+    """
     if not responde:
         return DiagnosticoModelo("sin_conexion", [])
     if modelos is None:
         return DiagnosticoModelo("sin_comprobar", [])
 
-    ofrecidos = {_nombre_completo(m, backend) for m in modelos}
-    faltantes = sorted(
-        {m for m in requeridos if _nombre_completo(m, backend) not in ofrecidos}
-    )
+    faltantes = sorted(set(requeridos) - set(modelos))
     return DiagnosticoModelo("falta_modelo" if faltantes else "conectado", faltantes)

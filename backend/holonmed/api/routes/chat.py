@@ -205,7 +205,6 @@ async def corregir_redaccion(
             ),
             model=ctx.settings.model_clinical,
             timeout=ctx.settings.llm_timeout_slow,
-            num_ctx=8192,
         )
     except LLMUnavailable as exc:
         raise HTTPException(

@@ -11,20 +11,6 @@ from holonmed import lanzador
 from holonmed.config import Settings
 
 
-def test_configuracion_de_ollama_se_sustituye_entera():
-    entorno: dict[str, str] = {}
-    settings = Settings(model_clinical="holonmed-clinico:latest", _env_file=None)
-    assert lanzador.usar_lm_studio(settings, entorno) is True
-    assert entorno == lanzador.LM_STUDIO
-
-
-def test_configuracion_openai_del_usuario_se_respeta():
-    entorno: dict[str, str] = {}
-    settings = Settings(llm_backend="openai", model_clinical="otro", _env_file=None)
-    assert lanzador.usar_lm_studio(settings, entorno) is False
-    assert entorno == {}
-
-
 def test_un_puerto_con_alguien_escuchando_esta_ocupado():
     with socket.socket() as servidor:
         servidor.bind(("127.0.0.1", 0))
@@ -61,9 +47,8 @@ async def test_sin_modelo_utilizable_se_detiene(monkeypatch, inventario, explica
     async def falso(self):
         return inventario
 
-    monkeypatch.setattr(lanzador.OllamaClient, "inventario", falso)
+    monkeypatch.setattr(lanzador.ClienteLLM, "inventario", falso)
     settings = Settings(
-        llm_backend="openai",
         model_clinical="medgemma",
         model_router="medgemma",
         _env_file=None,

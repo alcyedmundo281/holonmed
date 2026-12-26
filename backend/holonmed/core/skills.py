@@ -31,7 +31,7 @@ from typing import Any
 import yaml
 
 from ..config import Settings, get_settings
-from ..llm import OllamaClient
+from ..llm import ClienteLLM
 
 logger = logging.getLogger(__name__)
 
@@ -1663,7 +1663,7 @@ class SkillManager:
     async def triaje(
         self,
         texto_clinico: str,
-        llm: OllamaClient | None = None,
+        llm: ClienteLLM | None = None,
         problemas: Sequence[Any] | None = None,
     ) -> str:
         """Decide qué protocolo activar.

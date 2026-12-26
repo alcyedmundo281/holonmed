@@ -23,7 +23,7 @@ import logging
 from dataclasses import dataclass, field
 
 from ..core.skills import SkillManager
-from ..llm import LLMUnavailable, OllamaClient
+from ..llm import ClienteLLM, LLMUnavailable
 from .modelos import Orden, Solicitante
 
 logger = logging.getLogger(__name__)
@@ -136,7 +136,7 @@ class ProponedorOrdenes:
     """Extrae órdenes candidatas del plan, sin crear ninguna."""
 
     def __init__(
-        self, skills: SkillManager, llm: OllamaClient, terminologia, settings=None
+        self, skills: SkillManager, llm: ClienteLLM, terminologia, settings=None
     ):
         self.skills = skills
         self.llm = llm

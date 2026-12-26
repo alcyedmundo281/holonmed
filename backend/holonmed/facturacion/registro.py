@@ -19,7 +19,7 @@ import logging
 from dataclasses import dataclass, field
 
 from ..core.skills import Skill, SkillManager
-from ..llm import LLMUnavailable, OllamaClient
+from ..llm import ClienteLLM, LLMUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class RegistroOperativo:
 class ExtractorOperativo:
     """Aplica el protocolo de un rol sobre un registro en texto libre."""
 
-    def __init__(self, skills: SkillManager, llm: OllamaClient, settings=None):
+    def __init__(self, skills: SkillManager, llm: ClienteLLM, settings=None):
         self.skills = skills
         self.llm = llm
         from ..config import get_settings

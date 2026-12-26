@@ -5,7 +5,7 @@ pasar** lo que la secuencia de Weed no admite, y que lo que sale de la
 institución exija firma.
 
 El pipeline se dobla porque estas rutas no lo prueban a él: probarlo aquí
-exigiría Ollama y taparía lo que sí se quiere ver.
+exigiría LM Studio y taparía lo que sí se quiere ver.
 """
 
 import pytest

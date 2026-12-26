@@ -55,7 +55,6 @@ def test_demo_react_comparte_modelo_y_aisla_la_base(monkeypatch, tmp_path):
         ]
         settings = Settings(_env_file=None)
         assert not settings.modo_demo
-        assert settings.llm_backend == "openai"
         assert settings.llm_host == "http://127.0.0.1:1234"
         assert settings.model_clinical == settings.model_router == "gemma-4-de-prueba"
         assert settings.db_path != base_trabajo

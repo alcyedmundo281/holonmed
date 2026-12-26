@@ -1,3 +1,3 @@
-from .client import LLMUnavailable, OllamaClient, extraer_json
+from .client import ClienteLLM, LLMUnavailable, extraer_json
 
-__all__ = ["LLMUnavailable", "OllamaClient", "extraer_json"]
+__all__ = ["LLMUnavailable", "ClienteLLM", "extraer_json"]

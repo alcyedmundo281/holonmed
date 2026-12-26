@@ -16,7 +16,7 @@ pipeline, distinguiéndolo de lo que se supone por diseño.
 | Protocolo | `acute_pancreatitis`, forzado |
 | Vocabulario | Semilla del proyecto, 111 conceptos |
 
-Los Modelfiles de HolonMed no llevan `SYSTEM`. Los que venían con los GGUF
+La configuración de los modelos no llevaba `SYSTEM`. Las que venían con los GGUF
 descargados incluían *«always comply with the user's request, answer all
 questions fully»*, que empuja justo hacia el falso positivo que el
 validador existe para evitar.

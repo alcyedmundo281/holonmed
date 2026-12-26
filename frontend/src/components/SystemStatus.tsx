@@ -30,20 +30,17 @@ export function SystemStatus({ salud }: { salud: SaludDelSistema }) {
 
   const problemas: { texto: string; remedio: string; critico: boolean }[] = [];
 
-  // `openai` es el protocolo de LM Studio y llama.cpp; los comandos son los de LM Studio.
-  const lmStudio = estado.llm.backend === 'openai';
-
   if (estado.llm.estado === 'sin_conexion') {
     problemas.push({
       texto: `El servidor de modelos no responde en ${estado.llm.host}`,
-      remedio: lmStudio ? 'lms server start' : 'ollama serve',
+      remedio: 'lms server start',
       critico: true,
     });
   } else if (estado.llm.estado === 'falta_modelo') {
     for (const modelo of estado.llm.faltantes) {
       problemas.push({
         texto: `Falta el modelo ${modelo}`,
-        remedio: lmStudio ? `lms load ${modelo}` : `ollama pull ${modelo}`,
+        remedio: `lms load ${modelo}`,
         critico: true,
       });
     }

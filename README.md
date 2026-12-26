@@ -8,7 +8,7 @@ Sistema de apoyo a la decisión clínica que convierte narrativa médica libre
 en hallazgos estructurados, normalizados contra un vocabulario controlado y
 **auditados antes de entrar en la historia del paciente**.
 
-Todo el procesamiento ocurre en local: [Ollama](https://ollama.com) para el
+Todo el procesamiento ocurre en local: [LM Studio](https://lmstudio.ai) para el
 razonamiento, SQLite embebido para los datos. Ninguna narrativa clínica sale
 de la máquina.
 
@@ -195,8 +195,10 @@ git clone https://github.com/alcyedmundo281/holonmed.git && cd holonmed
 cd backend && python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ```
 
+Descarga `medgemma-1.5-4b-it` desde LM Studio y luego:
+
 ```bash
-ollama pull gemma2:9b && ollama pull llama3
+lms server start && lms load medgemma-1.5-4b-it --context-length 8192
 ```
 
 ```bash
@@ -226,7 +228,7 @@ holonmed tic "Varón 45a, dolor epigástrico en cinturón. Amilasa 1200, lipasa 
 ### Requisitos
 
 - Python 3.10+ y Node 20+
-- [Ollama](https://ollama.com) con los modelos configurados descargados
+- [LM Studio](https://lmstudio.ai) con los modelos configurados descargados
 
 Eso es todo. La base de datos es un archivo SQLite que se crea sola, y el
 vocabulario clínico base viene incluido.
@@ -246,8 +248,8 @@ frena algunos identificadores evidentes, pero no es un anonimizador.
 - Internet **solo para clonar, instalar y descargar el modelo**. Git también
   se usa al instalar: una dependencia se baja de GitHub.
 - [LM Studio](https://lmstudio.ai) con un modelo descargado, y su comando
-  `lms` (o encienda el servidor y cargue el modelo desde la aplicación). La
-  demo no usa los modelos de Ollama del arranque rápido.
+  `lms` (o encienda el servidor y cargue el modelo desde la aplicación). El
+  modelo predeterminado de la demo no es el del arranque rápido.
 
 **Sin un modelo no hay tutorial:** el lanzador comprueba que el servidor local
 lo ofrezca y, si no, explica por qué y no arranca. Las pruebas automáticas
@@ -438,7 +440,7 @@ backend/holonmed/
 │   ├── conciliacion.py orden ⊗ ejecución → cargo, y los descuadres
 │   ├── registro.py     extracción según el protocolo de cada rol
 │   └── exportacion.py  la cuenta en XML/JSON/CSV, con su trazabilidad
-├── llm/client.py       cliente Ollama async con parseo defensivo
+├── llm/client.py       cliente LM Studio async con parseo defensivo
 ├── api/                FastAPI
 └── services/           recetas PDF, agenda, laboratorio
 ```
@@ -560,7 +562,7 @@ y la ejecución dentro de cada línea.
 cd backend && pytest -q && ruff check .
 ```
 
-Los tests no requieren Ollama ni terminologías con licencia. Una parte sí lee
+Los tests no requieren LM Studio ni terminologías con licencia. Una parte sí lee
 [`medsemiotics-db`](https://github.com/alcyedmundo281/medsemiotics-db), el
 índice de fuentes, que vive en otro repositorio: sin él se saltan y `pytest -rs`
 dice por qué, así que un verde sin índice no los ha comprobado. Para
@@ -583,7 +585,7 @@ muestre un término que el clínico nunca escribió.
 
 ## Privacidad y seguridad
 
-- **Procesamiento local.** Ollama corre en tu máquina y la base es un
+- **Procesamiento local.** LM Studio corre en tu máquina y la base es un
   archivo. No hay llamadas a terceros con datos de paciente.
 - **Sin credenciales en el repositorio.** El `.gitignore` bloquea patrones
   de secretos y la CI falla si alguno se cuela.
